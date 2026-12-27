@@ -59,6 +59,29 @@ func (t Table) Kept(p PlacedIf, e analysis.EventActivity) bool {
 	return t.kept(p, e, t.runs(e))
 }
 
+// existingBranchRows are the run before workflow_run when it is of
+// pull_request of a pull request between two branches that the repository
+// already has: its head repository is the repository.
+var existingBranchRows = []row{
+	{"event.workflow_run.event", expr.String(eventPullRequest)},
+	{"event.workflow_run.head_repository.fork", expr.Bool(false)},
+	{"event.workflow_run.head_repository.full_name", expr.AbstractValue(repository)},
+	{"event.workflow_run.head_repository.owner.login", expr.AbstractValue(repositoryOwner)},
+}
+
+// KeptExistingBranch is Kept for workflow_run after the run of a pull
+// request that the attacker opens between two branches that the repository
+// already has. Of that run the attacker writes the title, which
+// github.event.workflow_run.display_title holds, and no code: it is no run
+// of the table (Runs), and only a reader of that value asks for it.
+func (t Table) KeptExistingBranch(p PlacedIf, e analysis.EventActivity) bool {
+	if e.Name() != workflow.EventNameWorkflowRun {
+		return false
+	}
+	rows := slices.Concat(repositoryRows, workflowRunRows, existingBranchRows)
+	return p.truth(eventOf(e), lookupRows(e, t.added(e, RunOwn, rows)), nil) != expr.TruthFalse
+}
+
 // KeptValue is Kept with the value at path the string v: whether a run
 // whose value at path is v may get past c.
 func (t Table) KeptValue(p PlacedIf, e analysis.EventActivity, path []expr.PathElem, v string) bool {

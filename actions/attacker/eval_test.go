@@ -1,6 +1,7 @@
 package attacker
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/gh-intel/sisakulint/actions/analysis"
@@ -49,6 +50,19 @@ func TestKept(t *testing.T) {
 		{"workflow_run: the run before is of push, schedule or workflow_dispatch", "github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')", wr, false},
 		{"workflow_run: not pull_request, pull_request_target may be", "github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.event != 'pull_request'", wr, true},
 		{"workflow_run: the run before is of pull_request", "github.event.workflow_run.event == 'pull_request'", wr, true},
+		{"workflow_run: of pull_request from a branch of the repository", "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository", wr, false},
+		{"workflow_run: the pair in the other order, with other spellings", "github.repository == github.event.workflow_run['head_repository']['full_name'] && 'Pull_Request' == github.event.workflow_run.event", wr, false},
+		{"workflow_run: the pair with the repository of the payload", "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.event.workflow_run.repository.full_name", wr, false},
+		{"workflow_run: the pair with the owner", "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.owner.login == github.repository_owner", wr, false},
+		{"workflow_run: the pair with the name of the repository: null of a deleted fork and a string that is no number are not read", "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == 'octo/repo'", wr, true},
+		{"fork full name on the right, of a reviewed pull request from a fork only", "github.repository != github.event.pull_request.head.repo.full_name", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), false},
+		{"workflow_run: the pair, or push", "github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'push')", wr, false},
+		{"workflow_run: the pair, or issue_comment", "github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'issue_comment')", wr, true},
+		{"workflow_run: either of the pair", "github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.head_repository.full_name == github.repository", wr, true},
+		{"workflow_run: pull_request_target with the head repository", "github.event.workflow_run.event == 'pull_request_target' && github.event.workflow_run.head_repository.full_name == github.repository", wr, true},
+		{"workflow_run: startsWith pull_request lets pull_request_target in", "startsWith(github.event.workflow_run.event, 'pull_request') && github.event.workflow_run.head_repository.full_name == github.repository", wr, true},
+		{"workflow_run: of pull_request from a fork", "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name != github.repository", wr, true},
+		{"workflow_run: the fork flag is null once the fork is deleted", "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.fork == false", wr, true},
 		{"actor owner on opened", "github.actor == 'octocat'", ev(workflow.EventNamePullRequestTarget, workflow.ActivityTypeOpened), false},
 		{"actor owner on synchronize: a maintainer may push", "github.actor == 'octocat'", prt, true},
 		{"actor owner on labeled", "github.actor == 'octocat'", prtLabeled, true},
@@ -232,6 +246,28 @@ func TestKeptOthers(t *testing.T) {
 	} {
 		if got := Outsider.KeptOthers(StepIf(nil, nil, ifOf(t, "issues", c.cond)), c.e, c.p); got != c.kept {
 			t.Errorf("%s: kept %v, want %v", c.name, got, c.kept)
+		}
+	}
+}
+
+func TestKeptExistingBranch(t *testing.T) {
+	wr := analysis.MustEventActivity(workflow.EventNameWorkflowRun, workflow.ActivityTypeCompleted)
+	const own = "github.event.workflow_run.head_repository.full_name == github.repository"
+	for _, c := range []struct {
+		cond string
+		e    analysis.EventActivity
+		want bool
+	}{
+		{"github.event.workflow_run.event == 'pull_request' && " + own, wr, true},
+		{"github.event.workflow_run.event == 'pull_request' && !github.event.workflow_run.head_repository.fork", wr, true},
+		{"github.event.workflow_run.event == 'push' && " + own, wr, false},
+		{"github.event.workflow_run.head_repository.full_name != github.repository", wr, false},
+		{"github.event.workflow_run.event == 'pull_request'", analysis.MustEventActivity(workflow.EventNameIssues, workflow.ActivityTypeOpened), false},
+	} {
+		w, _ := workflow.Parse(cst.ParseMode([]byte("on: workflow_run\njobs:\n  j:\n    if: "+strconv.Quote(c.cond)+"\n    runs-on: ubuntu-latest\n    steps: [{run: ls}]\n"), cst.ModeGitHub))
+		j := w.Jobs.Value.Entries[0].Value.Value
+		if got := Outsider.KeptExistingBranch(JobIfs(w, &j)[0], c.e); got != c.want {
+			t.Errorf("%s on %s: %v, want %v", c.cond, c.e.Name(), got, c.want)
 		}
 	}
 }

@@ -237,11 +237,22 @@ func kept(evs []analysis.EventActivity, at []expr.PathElem, value string, ifs ..
 	return slices.ContainsFunc(evs, func(e analysis.EventActivity) bool {
 		return !slices.ContainsFunc(ifs, func(p attacker.PlacedIf) bool {
 			if at != nil {
+				// the run of a pull request between two branches, whose
+				// title the attacker writes
+				if isTitle(at) && attacker.Outsider.KeptExistingBranch(p, e) {
+					return false
+				}
 				return !attacker.Outsider.KeptValue(p, e, at, value)
 			}
 			return !attacker.Outsider.Kept(p, e)
 		})
 	})
+}
+
+// isTitle is whether at is the title of the run before workflow_run.
+func isTitle(at []expr.PathElem) bool {
+	want := []string{"github", "event", "workflow_run", "display_title"}
+	return slices.EqualFunc(at, want, func(p expr.PathElem, n string) bool { return expr.EqualName(p.Name, n) })
 }
 
 // valuePath is the reference carrier, when it is one: an if reads the

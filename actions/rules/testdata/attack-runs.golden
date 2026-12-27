@@ -37,6 +37,7 @@ actions/rules/examples/undetected/code-injection/env-variable-runs-argument.yml	
 actions/rules/examples/undetected/code-injection/env-variable-sh.yml	undetected	not run: shell-not-bash
 actions/rules/examples/undetected/code-injection/env-variable-source.yml	undetected	no harm
 actions/rules/examples/undetected/code-injection/env-variable-structured.yml	undetected	no harm
+actions/rules/examples/undetected/code-injection/existing-branch-title-call/.github/workflows/called.yml	undetected	not run: carrier-not-in-run
 actions/rules/examples/undetected/code-injection/fixed.yml	undetected	not run: other-expression
 actions/rules/examples/undetected/code-injection/fork-review.yml	undetected	not run: skipped-by-if
 actions/rules/examples/undetected/code-injection/if.yml	undetected	not run: carrier-absent
@@ -88,6 +89,7 @@ actions/rules/examples/inconclusive/code-injection/step-output-run.ghsl-2026-207
 actions/rules/examples/true-positive/code-injection/controlled.yml	true-positive	harm shows
 actions/rules/examples/true-positive/code-injection/controlled.action-yaml/called/action.yaml	true-positive	harm shows
 actions/rules/examples/true-positive/code-injection/controlled.caller/.github/workflows/called.yml	true-positive	harm shows
+actions/rules/examples/true-positive/code-injection/controlled.existing-branch-title.yml	true-positive	harm shows
 actions/rules/examples/true-positive/code-injection/controlled.ghsa-6q4m-7476-932w.action.yml	true-positive	not run: carrier-wrapped
 actions/rules/examples/true-positive/code-injection/controlled.ghsa-7x29-qqmq-v6qc.action.yml	true-positive	not run: other-expression
 actions/rules/examples/true-positive/code-injection/controlled.ghsa-8v8w-v8xg-79rf.action.yml	true-positive	not run: carrier-wrapped
