@@ -1,6 +1,7 @@
 package attacker
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/gh-intel/sisakulint/actions/analysis"
@@ -245,6 +246,28 @@ func TestKeptOthers(t *testing.T) {
 	} {
 		if got := Outsider.KeptOthers(StepIf(nil, nil, ifOf(t, "issues", c.cond)), c.e, c.p); got != c.kept {
 			t.Errorf("%s: kept %v, want %v", c.name, got, c.kept)
+		}
+	}
+}
+
+func TestKeptExistingBranch(t *testing.T) {
+	wr := analysis.MustEventActivity(workflow.EventNameWorkflowRun, workflow.ActivityTypeCompleted)
+	const own = "github.event.workflow_run.head_repository.full_name == github.repository"
+	for _, c := range []struct {
+		cond string
+		e    analysis.EventActivity
+		want bool
+	}{
+		{"github.event.workflow_run.event == 'pull_request' && " + own, wr, true},
+		{"github.event.workflow_run.event == 'pull_request' && !github.event.workflow_run.head_repository.fork", wr, true},
+		{"github.event.workflow_run.event == 'push' && " + own, wr, false},
+		{"github.event.workflow_run.head_repository.full_name != github.repository", wr, false},
+		{"github.event.workflow_run.event == 'pull_request'", analysis.MustEventActivity(workflow.EventNameIssues, workflow.ActivityTypeOpened), false},
+	} {
+		w, _ := workflow.Parse(cst.ParseMode([]byte("on: workflow_run\njobs:\n  j:\n    if: "+strconv.Quote(c.cond)+"\n    runs-on: ubuntu-latest\n    steps: [{run: ls}]\n"), cst.ModeGitHub))
+		j := w.Jobs.Value.Entries[0].Value.Value
+		if got := Outsider.KeptExistingBranch(JobIfs(w, &j)[0], c.e); got != c.want {
+			t.Errorf("%s on %s: %v, want %v", c.cond, c.e.Name(), got, c.want)
 		}
 	}
 }

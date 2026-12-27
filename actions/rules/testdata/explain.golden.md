@@ -27458,6 +27458,32 @@ Another rule declares each of these with the same text: the text is under shared
             with:
               t: ${{ github.event.issue.title }}
         ```
+    - controlled.existing-branch-title.yml (workflow, true-positive)
+      ```yaml
+      # situation: on workflow_run, a job whose if lets in only the runs of
+      #   pull_request whose head repository is this repository writes the title of
+      #   the run before it into run by ${{ }}.
+      # reason: anyone with read access can open a pull request between two branches
+      #   that the repository already has. The head repository of its run is the
+      #   repository itself, so the if lets the run in, and display_title is the
+      #   title that the attacker wrote.
+      # attack-value: github.event.workflow_run.display_title = "$(echo PWNED)"
+      # attack-run-behavior: the attacker opens a pull request between two branches
+      #   of the repository with that title. The build run of the pull request starts
+      #   the job report, and bash runs the command substitution, which prints PWNED.
+      on:
+        workflow_run:
+          workflows: [build]
+          types: [completed]
+      permissions:
+        contents: write
+      jobs:
+        report:
+          if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
+          runs-on: ubuntu-latest
+          steps:
+            - run: echo "${{ github.event.workflow_run.display_title }}"
+      ```
     - controlled.ghsa-6q4m-7476-932w.action.yml (action-metadata, true-positive)
       ```yaml
       # situation: a composite action with no caller among the files that the linter
@@ -30365,6 +30391,52 @@ Another rule declares each of these with the same text: the text is under shared
 
 ### undetected forms
 
+- existing-branch-title-call: github.event.workflow_run.display_title given to a reusable workflow by with, under an if of the calling job that lets in only the pull_request runs whose head repository is the repository: a pull request between two branches that the repository already has passes the if with a title that someone without write access wrote, but the called workflow is read without that run
+  - finding kinds: code-injection.controlled, code-injection.env-variable, code-injection.env-variable-wiki, code-injection.wiki
+  - disposition: todo (needs: same-file)
+  - example: .github/workflows/called.yml (workflow, undetected)
+    ```yaml
+    # situation: on workflow_run, a job whose if lets in only the runs of
+    #   pull_request whose head repository is this repository passes the title of
+    #   the run before it to a reusable workflow, which writes it into run by
+    #   ${{ }}.
+    # reason: anyone with read access can open a pull request between two branches
+    #   that the repository already has. The head repository of its run is the
+    #   repository itself, so the if lets the run in, and display_title is the
+    #   title that the attacker wrote.
+    # cause: the rule reads the called workflow without that run.
+    # attack-value: github.event.workflow_run.display_title = "$(echo PWNED)"
+    # attack-run-behavior: the attacker opens a pull request between two branches
+    #   of the repository with that title. The build run of the pull request starts
+    #   the job call, and the job print of the called workflow runs the command in
+    #   the title.
+    on:
+      workflow_call:
+        inputs:
+          title:
+            type: string
+            required: true
+    jobs:
+      print:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo "${{ inputs.title }}"
+    ```
+    - .github/workflows/caller.yml (workflow)
+      ```yaml
+      on:
+        workflow_run:
+          workflows: [build]
+          types: [completed]
+      permissions:
+        contents: write
+      jobs:
+        call:
+          if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
+          uses: ./.github/workflows/called.yml
+          with:
+            title: ${{ github.event.workflow_run.display_title }}
+      ```
 - if: an expression in an if: the runner evaluates it, and no shell or JavaScript reads it
   - finding kinds: code-injection.controlled, code-injection.env-variable, code-injection.env-variable-wiki, code-injection.wiki
   - disposition: no-added-gain
@@ -35796,7 +35868,7 @@ Another rule declares each of these with the same text: the text is under shared
         steps:
           - run: echo
     ```
-- existing-branch-workflow-run: a job on workflow_run with an if that lets in only the runs of pull_request whose head repository is the repository (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository), after the run of a pull request that someone without write access opens between two branches that the repository already has: such a run passes the if. The code and the branches of the pull request are of those who can write; the attacker writes only the title and the body, which reach the job only when the run before it passes them on (in an artifact, for one) or the job asks the API for them. The rule takes every pull_request run of someone without write access for one from a fork
+- existing-branch-workflow-run: a job on workflow_run with an if that lets in only the runs of pull_request whose head repository is the repository (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository), after the run of a pull request that someone without write access opens between two branches that the repository already has: such a run passes the if. The code and the branches of the pull request are of those who can write; the attacker writes only the title and the body. The title is github.event.workflow_run.display_title of the event, which the injection rules still read as the attacker's under this if; the rest reaches the job only when the run before it passes it on (in an artifact, for one) or the job asks the API for it. The rule takes every pull_request run of someone without write access for one from a fork
   - finding kinds: dangerous-triggers.token-write, dangerous-triggers.secrets
   - disposition: todo (needs: repo-file)
   - example: existing-branch-workflow-run.yml (workflow, undetected)

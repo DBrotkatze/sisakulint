@@ -670,6 +670,7 @@ func (c *Callers) callerScope(st *resolving, call calls.Call) (scope, bool) {
 		sc.st = st
 		jobIfs := attacker.JobIfs(w, call.Job)
 		jobEvs := Filter(c.Table(), evs, jobIfs...)
+		sc.titleEvents = filterTitle(c.Table(), evs, jobIfs...)
 		sc.jobAnyEvents = FilterEventOnly(c.valueEventsIn(st, call.Caller, func() []analysis.EventActivity { return EventsWithAnyCaller(w, valueEventNames()) }), jobIfs...)
 		if call.StepIndex < 0 {
 			sc.events, sc.job, sc.jobNarrowings, sc.anyEvents = jobEvs, call.Job, jobNarrowingsOf(c.Table(), w, call.Job), sc.jobAnyEvents

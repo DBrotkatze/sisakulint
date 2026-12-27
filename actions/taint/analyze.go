@@ -155,6 +155,7 @@ func walk(cl *Callers, name calls.Node, w *workflow.Workflow, a *workflow.Action
 			j := je.Value.Value
 			jobIfs := attacker.JobIfs(w, &j)
 			jobEvs := Filter(cl.Table(), evs, jobIfs...)
+			c.titleEvents = filterTitle(cl.Table(), evs, jobIfs...)
 			c.jobAnyEvents = FilterEventOnly(anyEvs, jobIfs...)
 			c.jobNarrowings = jobNarrowingsOf(cl.Table(), w, &j)
 			steps := j.Steps.Value.Items
@@ -270,6 +271,7 @@ func (c scope) step(j *workflow.Job, jobEvs []analysis.EventActivity, steps []wo
 	p := attacker.StepIf(c.wf, j, s.If)
 	c.events, c.job, c.memo = Filter(c.callers.Table(), jobEvs, p), j, map[envKey]ExprRef{}
 	c.anyEvents = FilterEventOnly(c.jobAnyEvents, p)
+	c.titleEvents = filterTitle(c.callers.Table(), c.titleEvents, p)
 	c.stepNarrowing = runNarrowing(c.callers.Table(), s, p) // the job's, jobNarrowings, are set once for the job
 	c.before, c.order, c.all = steps[:i], order, steps
 	c.envs = []workflow.Field[workflow.Map[workflow.String]]{s.Env, j.Env, c.wf.Env}
@@ -300,23 +302,26 @@ func runNarrowing(t attacker.Table, s workflow.Step, p attacker.PlacedIf) attack
 
 // scope is what a reference of a step is read in.
 type scope struct {
-	events   []analysis.EventActivity
-	job      *workflow.Job
-	envs     []workflow.Field[workflow.Map[workflow.String]] // the step's, the job's, the workflow's
-	inputs   bool                                            // there are inputs: a reusable workflow, a dispatch or an action
-	dispatch bool                                            // github.event.inputs are a dispatch's inputs
-	memo     map[envKey]ExprRef                              // what env.<name> is, read from a level
-	wf       *workflow.Workflow                              // nil in an action.yml
-	action   bool                                            // a scope of an action, a step of a composite action or the default of an input of an action, which has no vars and no secrets
-	before   []workflow.Step                                 // the steps before the step, which steps.<id> can name
-	all      []workflow.Step                                 // the steps of the job (or the action), the step's among them
-	order    workflow.StepOrder                              // of before and the step: whose outputs it sees
-	jobs     map[string]workflow.Job                         // the jobs of the workflow by folded id; nil in an action.yml
-	scripts  *shell.Memo                                     // reads each script once (AnalyzeIn)
-	name     calls.Node                                      // the input the scope is of
-	callers  *Callers                                        // what decides inputs and the events when it is called; nil: none
-	st       *resolving                                      // when callers are reading it: their question, which it is part of
-	cross    *crossMemo                                      // what each step writes to $GITHUB_ENV and $GITHUB_OUTPUT (secretfile.go)
+	// titleEvents are the events on which the run of a pull request between
+	// two branches of the repository passes the ifs (filterTitle).
+	titleEvents []analysis.EventActivity
+	events      []analysis.EventActivity
+	job         *workflow.Job
+	envs        []workflow.Field[workflow.Map[workflow.String]] // the step's, the job's, the workflow's
+	inputs      bool                                            // there are inputs: a reusable workflow, a dispatch or an action
+	dispatch    bool                                            // github.event.inputs are a dispatch's inputs
+	memo        map[envKey]ExprRef                              // what env.<name> is, read from a level
+	wf          *workflow.Workflow                              // nil in an action.yml
+	action      bool                                            // a scope of an action, a step of a composite action or the default of an input of an action, which has no vars and no secrets
+	before      []workflow.Step                                 // the steps before the step, which steps.<id> can name
+	all         []workflow.Step                                 // the steps of the job (or the action), the step's among them
+	order       workflow.StepOrder                              // of before and the step: whose outputs it sees
+	jobs        map[string]workflow.Job                         // the jobs of the workflow by folded id; nil in an action.yml
+	scripts     *shell.Memo                                     // reads each script once (AnalyzeIn)
+	name        calls.Node                                      // the input the scope is of
+	callers     *Callers                                        // what decides inputs and the events when it is called; nil: none
+	st          *resolving                                      // when callers are reading it: their question, which it is part of
+	cross       *crossMemo                                      // what each step writes to $GITHUB_ENV and $GITHUB_OUTPUT (secretfile.go)
 	// jobNarrowings and stepNarrowing are what the ifs that a run of the
 	// job goes through (jobNarrowingsOf), and the if of the step when the
 	// step runs a script (runNarrowing), let a reference be: a reference
@@ -448,10 +453,11 @@ func (c scope) classify(path []expr.PathElem, env int, form writtenForm) ExprRef
 			return gap(analysis.InconclusiveRefInputDispatch)
 		}
 		var on, lines, dash, dashUndecided, repo, cmds, undecided, paths []analysis.EventActivity
-		for _, e := range c.events {
+		for _, e := range c.withTitleEvents(path) {
 			var w writing
+			titleOnly := !slices.Contains(c.events, e)
 			for _, at := range writtenPaths(e, path, form) {
-				if !c.narrowedOn(e, at.path) {
+				if (!titleOnly || holdsTitle(at.path)) && !c.narrowedOn(e, at.path) {
 					w = w.or(writingOf(e, at.path, at.text))
 				}
 			}
@@ -1167,12 +1173,27 @@ func writtenValue(evs []analysis.EventActivity) ExprRef {
 	return ExprRef{Verdict: analysis.Controlled, ControlledOn: evs, Lines: evs, LeadingDash: evs, Commands: evs, EveryRunOn: evs}
 }
 
+// withTitleEvents are c's events, with those of titleEvents when path
+// holds the title that the attacker writes on them.
+func (c scope) withTitleEvents(path []expr.PathElem) []analysis.EventActivity {
+	if !holdsTitle(path) {
+		return c.events
+	}
+	out := slices.Clone(c.events)
+	for _, e := range c.titleEvents {
+		if !slices.Contains(out, e) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // reachableOn are the events a sink with refs is reached on: the
 // attacker's events of the step, and, in a run whose attacker writes vars
 // or secrets, the events on which a reference of refs is theirs.
 func (c scope) reachableOn(refs []ExprRef) []analysis.EventActivity {
 	t := c.callers.Table().Barriers()
-	if !t.Passes(analysis.BarrierVariableValue) && !t.Passes(analysis.BarrierSecretValue) {
+	if !t.Passes(analysis.BarrierVariableValue) && !t.Passes(analysis.BarrierSecretValue) && len(c.titleEvents) == 0 {
 		return c.events
 	}
 	out := slices.Clone(c.events)

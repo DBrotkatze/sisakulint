@@ -236,6 +236,36 @@ func Filter(t attacker.Table, evs []analysis.EventActivity, ifs ...attacker.Plac
 	return out
 }
 
+// filterTitle keeps the events of evs on which the run of a pull request
+// between two branches of the repository passes every if of ifs
+// (attacker.Table.KeptExistingBranch).
+func filterTitle(t attacker.Table, evs []analysis.EventActivity, ifs ...attacker.PlacedIf) []analysis.EventActivity {
+	var out []analysis.EventActivity
+	for _, e := range evs {
+		if !slices.ContainsFunc(ifs, func(p attacker.PlacedIf) bool { return !t.KeptExistingBranch(p, e) }) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// titlePath is the value of the event that the attacker writes in the run
+// of filterTitle.
+var titlePath = []string{"github", "event", "workflow_run", "display_title"}
+
+// holdsTitle is whether the value of path is titlePath or holds it.
+func holdsTitle(path []expr.PathElem) bool {
+	if len(path) > len(titlePath) {
+		return false
+	}
+	for i, p := range path {
+		if !p.Star && !expr.EqualName(p.Name, titlePath[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // FilterCode is Filter for the attacker's code (attacker.Table.KeptCode): a pull
 // request from a branch of the repository brings none.
 func FilterCode(t attacker.Table, evs []analysis.EventActivity, ifs ...attacker.PlacedIf) []analysis.EventActivity {

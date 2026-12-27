@@ -103810,6 +103810,38 @@
               }
             },
             {
+              "input_kind": "workflow",
+              "name": "controlled.existing-branch-title.yml",
+              "text": "# situation: on workflow_run, a job whose if lets in only the runs of\n#   pull_request whose head repository is this repository writes the title of\n#   the run before it into run by ${{ }}.\n# reason: anyone with read access can open a pull request between two branches\n#   that the repository already has. The head repository of its run is the\n#   repository itself, so the if lets the run in, and display_title is the\n#   title that the attacker wrote.\n# attack-value: github.event.workflow_run.display_title = \"$(echo PWNED)\"\n# attack-run-behavior: the attacker opens a pull request between two branches\n#   of the repository with that title. The build run of the pull request starts\n#   the job report, and bash runs the command substitution, which prints PWNED.\non:\n  workflow_run:\n    workflows: [build]\n    types: [completed]\npermissions:\n  contents: write\njobs:\n  report:\n    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ github.event.workflow_run.display_title }}\"\n",
+              "facts": [
+                {
+                  "query": {
+                    "kind": "repo.action-list"
+                  },
+                  "state": "found",
+                  "value": [
+                    "*",
+                    "!untrusted/*",
+                    "!suspicious/*",
+                    "!tj-actions/changed-files@v39",
+                    "!docker://aquasec/trivy:*",
+                    "!example-org/unlisted-*",
+                    "!docker://example-org/unlisted-*",
+                    "!example-org/partly-listed/hidden@*"
+                  ]
+                }
+              ],
+              "notes": {
+                "situation": "on workflow_run, a job whose if lets in only the runs of pull_request whose head repository is this repository writes the title of the run before it into run by ${{ }}.",
+                "reason": "anyone with read access can open a pull request between two branches that the repository already has. The head repository of its run is the repository itself, so the if lets the run in, and display_title is the title that the attacker wrote.",
+                "attack_value": {
+                  "carrier": "github.event.workflow_run.display_title",
+                  "value": "$(echo PWNED)"
+                },
+                "attack_run_behavior": "the attacker opens a pull request between two branches of the repository with that title. The build run of the pull request starts the job report, and bash runs the command substitution, which prints PWNED."
+              }
+            },
+            {
               "input_kind": "action-metadata",
               "name": "controlled.ghsa-6q4m-7476-932w.action.yml",
               "text": "# situation: a composite action with no caller among the files that the linter\n#   reads, whose step writes the name of a branch into run by ${{ }}. The step\n#   is the step get-github-ref-name of action.yml of\n#   rlespinasse/github-slug-action (commit\n#   a362e5fb42057a3a23a62218b050838f1bacca5d, the parent of the fix\n#   102b1a064a9b145e56556e22b18b19c624538d94, lines 60-68); the steps before\n#   and after it are left out.\n#   helpers/version/action.yml of home-assistant/actions (commit\n#   3516188c0268acb4d0b0a7a984f9668c348deca0, GHSL-2023-179) writes\n#   github.head_ref into [[ ! -z \"…\" ]] of its step publish the same way\n#   (line 104).\n# reason: with no caller among the files that the linter reads, the rule reads\n#   the action on every event an attacker triggers, pull_request_target among\n#   the events. On pull_request_target, the author of a pull request names its\n#   head branch, which github.head_ref gives, and the runner puts the name into\n#   the script before bash reads the script, so a $( ) in the name runs as a\n#   command.\n# attack-value: github.head_ref = \"a$(echo${IFS}PWNED)\"\n# attack-run-behavior: the author of a pull request from a fork names its head\n#   branch a$(echo${IFS}PWNED) (a name of a branch has no space, and ${IFS}\n#   stands for one). The step runs refname=\"a$(echo${IFS}PWNED)\", and bash runs\n#   the command substitution, which prints PWNED.\n# advisory: https://github.com/advisories/GHSA-6q4m-7476-932w\n# advisory: https://securitylab.github.com/advisories/GHSL-2023-179_Home_Assistant/\nname: GitHub Slug Action\ndescription: a step that writes the name of a branch into run\nruns:\n  using: composite\n  steps:\n    - id: get-github-ref-name\n      run: |\n        refname=\"${{ github.head_ref || github.ref_name }}\"\n        if [ -f \"$GITHUB_OUTPUT\" ]; then\n          echo \"github-ref-name=${refname}\" >> \"$GITHUB_OUTPUT\"\n        else\n          echo \"::set-output name=github-ref-name::${refname}\"\n        fi\n      shell: bash\n",
@@ -108524,6 +108556,62 @@
                   "value": "PATH"
                 },
                 "attack_run_behavior": "the if passes, and the script becomes PATH=/tmp/tools ./build.sh, so the shell looks for the commands of build.sh in /tmp/tools."
+              }
+            }
+          ]
+        },
+        {
+          "id": "existing-branch-title-call",
+          "text": "github.event.workflow_run.display_title given to a reusable workflow by with, under an if of the calling job that lets in only the pull_request runs whose head repository is the repository: a pull request between two branches that the repository already has passes the if with a title that someone without write access wrote, but the called workflow is read without that run",
+          "finding_kinds": [
+            "code-injection.controlled",
+            "code-injection.env-variable",
+            "code-injection.env-variable-wiki",
+            "code-injection.wiki"
+          ],
+          "disposition": "todo",
+          "needs": [
+            "same-file"
+          ],
+          "examples": [
+            {
+              "input_kind": "workflow",
+              "name": ".github/workflows/called.yml",
+              "text": "# situation: on workflow_run, a job whose if lets in only the runs of\n#   pull_request whose head repository is this repository passes the title of\n#   the run before it to a reusable workflow, which writes it into run by\n#   ${{ }}.\n# reason: anyone with read access can open a pull request between two branches\n#   that the repository already has. The head repository of its run is the\n#   repository itself, so the if lets the run in, and display_title is the\n#   title that the attacker wrote.\n# cause: the rule reads the called workflow without that run.\n# attack-value: github.event.workflow_run.display_title = \"$(echo PWNED)\"\n# attack-run-behavior: the attacker opens a pull request between two branches\n#   of the repository with that title. The build run of the pull request starts\n#   the job call, and the job print of the called workflow runs the command in\n#   the title.\non:\n  workflow_call:\n    inputs:\n      title:\n        type: string\n        required: true\njobs:\n  print:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ inputs.title }}\"\n",
+              "others": [
+                {
+                  "input_kind": "workflow",
+                  "name": ".github/workflows/caller.yml",
+                  "text": "on:\n  workflow_run:\n    workflows: [build]\n    types: [completed]\npermissions:\n  contents: write\njobs:\n  call:\n    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository\n    uses: ./.github/workflows/called.yml\n    with:\n      title: ${{ github.event.workflow_run.display_title }}\n"
+                }
+              ],
+              "facts": [
+                {
+                  "query": {
+                    "kind": "repo.action-list"
+                  },
+                  "state": "found",
+                  "value": [
+                    "*",
+                    "!untrusted/*",
+                    "!suspicious/*",
+                    "!tj-actions/changed-files@v39",
+                    "!docker://aquasec/trivy:*",
+                    "!example-org/unlisted-*",
+                    "!docker://example-org/unlisted-*",
+                    "!example-org/partly-listed/hidden@*"
+                  ]
+                }
+              ],
+              "notes": {
+                "situation": "on workflow_run, a job whose if lets in only the runs of pull_request whose head repository is this repository passes the title of the run before it to a reusable workflow, which writes it into run by ${{ }}.",
+                "reason": "anyone with read access can open a pull request between two branches that the repository already has. The head repository of its run is the repository itself, so the if lets the run in, and display_title is the title that the attacker wrote.",
+                "cause": "the rule reads the called workflow without that run.",
+                "attack_value": {
+                  "carrier": "github.event.workflow_run.display_title",
+                  "value": "$(echo PWNED)"
+                },
+                "attack_run_behavior": "the attacker opens a pull request between two branches of the repository with that title. The build run of the pull request starts the job call, and the job print of the called workflow runs the command in the title."
               }
             }
           ]
@@ -121653,7 +121741,7 @@
         },
         {
           "id": "existing-branch-workflow-run",
-          "text": "a job on workflow_run with an if that lets in only the runs of pull_request whose head repository is the repository (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository), after the run of a pull request that someone without write access opens between two branches that the repository already has: such a run passes the if. The code and the branches of the pull request are of those who can write; the attacker writes only the title and the body, which reach the job only when the run before it passes them on (in an artifact, for one) or the job asks the API for them. The rule takes every pull_request run of someone without write access for one from a fork",
+          "text": "a job on workflow_run with an if that lets in only the runs of pull_request whose head repository is the repository (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository), after the run of a pull request that someone without write access opens between two branches that the repository already has: such a run passes the if. The code and the branches of the pull request are of those who can write; the attacker writes only the title and the body. The title is github.event.workflow_run.display_title of the event, which the injection rules still read as the attacker's under this if; the rest reaches the job only when the run before it passes it on (in an artifact, for one) or the job asks the API for it. The rule takes every pull_request run of someone without write access for one from a fork",
           "finding_kinds": [
             "dangerous-triggers.token-write",
             "dangerous-triggers.secrets"
