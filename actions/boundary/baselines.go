@@ -126,9 +126,10 @@ func channelList() []Channel {
 	closedToNone.Observed = []lint.Observation{sawWikiOffNone} // a wiki turned off only: not a private one, nor one that only collaborators may edit
 	c = append(c, seen(channel(lint.AttackerWikiEditor, RoleNone, lint.All(public, wikiOpen), true, anyoneWiki), sawWikiNone), closedToNone)
 	for _, r := range []Role{RoleRead, RoleTriage} {
-		reader := channel(lint.AttackerWikiEditor, r, public, true, rolesWikiPub)
-		reader.Basis, reader.Observed, reader.Uncertainty = BasisUnverified, []lint.Observation{sawWikiRestricted}, unknownWikiOff
-		c = append(c, reader, channel(lint.AttackerWikiEditor, r, private, false, rolesWikiPriv))
+		// repo.wiki-open is false of a wiki turned off and of one that only
+		// collaborators may edit: these roles could edit neither
+		closedToReader := seen(seen(channel(lint.AttackerWikiEditor, r, lint.All(public, wikiClosed), false, anyoneWiki), sawWikiRestricted), sawWikiOffReaders(r))
+		c = append(c, seen(channel(lint.AttackerWikiEditor, r, lint.All(public, wikiOpen), true, rolesWikiPub, anyoneWiki), sawWikiReaders(r)), closedToReader, channel(lint.AttackerWikiEditor, r, private, false, rolesWikiPriv))
 	}
 	for _, r := range []Role{RoleWrite, RoleMaintain, RoleAdmin} {
 		c = append(c, channel(lint.AttackerWikiEditor, r, lint.Condition{}, true, rolesWikiPub, rolesWikiPriv))

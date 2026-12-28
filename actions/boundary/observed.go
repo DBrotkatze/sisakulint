@@ -12,6 +12,10 @@ var (
 	observedAccounts = lint.MustDate("2026-10-30")
 	runner2338       = lint.MustVersion("2.338.0")
 
+	// The observations of the wiki with accounts of the roles read and
+	// triage, on 2026-12-28, in another public repository.
+	observedWikiReaders = lint.MustDate("2026-12-28")
+
 	sawWikiNone        = lint.Observation{Date: observedAccounts, Runner: runner2338, What: "in a public repository whose settings let anyone with an account edit the wiki, an account with no role in the repository created a wiki page on the web interface of GitHub and edited the page; the creation and the edit each started a run of gollum, and each run had the repository's secret, and a step of each run created a ref with the token of the run, which the workflow asked for with contents: write"}
 	sawWikiOffNone     = lint.Observation{Date: observedAccounts, Runner: runner2338, What: "in a public repository whose wiki was turned off, an account with no role in the repository could not open the page /wiki/_new, which creates a wiki page (the web interface of GitHub redirected to the repository), and GitHub refused a push by git to the wiki (403); no run of gollum started"}
 	sawWikiRestricted  = lint.Observation{Date: observedAccounts, Runner: runner2338, What: "in a public repository whose wiki had the setting Restrict editing to collaborators only turned on (as the owner of the repository reported), an account with the role read could not create a wiki page on the web interface of GitHub (You do not have permission to update this wiki.), and, as the owner of the repository reported, an account with the role triage could not either; no run of gollum started"}
@@ -37,6 +41,14 @@ func sawReaderActs(r Role) lint.Observation {
 	return lint.Observation{Date: observedAccounts, Runner: runner2338, What: what}
 }
 
-// unknownWikiOff is the uncertainty of the rows of wiki-editor of the
-// roles read and triage in a public repository.
-const unknownWikiOff = "with the setting Restrict editing to collaborators only turned on, an account with the role read could not edit the wiki (seen), and the owner of the repository reported that an account with the role triage could not either; with the wiki turned off, the owner of the repository could still push to the wiki by git (seen), and whether an account with the role read or triage can is not seen. repo.wiki-open is false in both cases and cannot tell the two cases apart. So that the linter does not miss a wiki that the account can edit, the row assumes the worst case: the account can edit the wiki"
+// sawWikiReaders is what an account of the role r (read or triage) was seen
+// to do, on 2026-12-28, at a wiki that anyone with an account may edit.
+func sawWikiReaders(r Role) lint.Observation {
+	return lint.Observation{Date: observedWikiReaders, Runner: runner23382, What: "in a public repository whose settings let anyone with an account edit the wiki, an account with the role " + r.String() + " created a wiki page on the web interface of GitHub; the creation started a run of gollum, and the run had the repository's secret, and a step of the run created a ref with the token of the run, which the workflow asked for with contents: write; GitHub refused a push by git to the wiki by the same account, as the user of the account reported"}
+}
+
+// sawWikiOffReaders is what an account of the role r (read or triage) was
+// seen to do, on 2026-12-28, at the same wiki turned off.
+func sawWikiOffReaders(r Role) lint.Observation {
+	return lint.Observation{Date: observedWikiReaders, Runner: runner23382, What: "in a public repository whose wiki was turned off, the web interface of GitHub redirected an account with the role " + r.String() + " from the pages /wiki and /wiki/_new to the repository, and GitHub refused a push by git to the wiki, as the user of the account reported; no run of gollum started"}
+}

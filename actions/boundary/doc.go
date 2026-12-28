@@ -18,8 +18,9 @@
 //	grants.go     the RunGrant rows
 //	baselines.go  the RoleBaseline, Channel and Pathway rows
 //	observed.go   the observations of 2026-10-30 that the rows of
-//	              grants.go and baselines.go hold, and the uncertainty of
-//	              the rows of wiki-editor of the roles read and triage
+//	              grants.go and baselines.go hold, and those of 2026-12-28
+//	              that the rows of wiki-editor of the roles read and
+//	              triage hold
 //	tables.go     the rows, checked once; Grants, Baselines, Channels,
 //	              Pathways, BarrierRows
 //	cross.go      what a run and a role hold, by Holding, whether a
