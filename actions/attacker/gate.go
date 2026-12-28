@@ -102,7 +102,9 @@ func (t Table) ActorListed(ifs []PlacedIf, e analysis.EventActivity, v workflow.
 // gateRuns are the rows of the runs of e whose actor is the attacker
 // (actorRuns). On an event of a comment, the attacker comments on what
 // they wrote, whose rows are theirs, or on what another wrote, whose
-// author is not them.
+// author is not them. A pull request of a review is theirs only when they
+// are taken to open one from a branch of the repository
+// (opensExistingBranch).
 func (t Table) gateRuns(e analysis.EventActivity) [][]row {
 	on := objects[e.Name()].on
 	var out [][]row
@@ -110,6 +112,10 @@ func (t Table) gateRuns(e analysis.EventActivity) [][]row {
 		rows := t.rowsOf(e, k, true)
 		if k != RunOwn || on == nil {
 			out = append(out, rows)
+			continue
+		}
+		if objects[e.Name()].branchHead && !t.opensExistingBranch() {
+			out = append(out, slices.Concat(rows, othersRows(on)))
 			continue
 		}
 		self := selfRows(on)

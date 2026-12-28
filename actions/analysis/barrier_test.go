@@ -34,6 +34,15 @@ func TestBarrierPassesWithUnion(t *testing.T) {
 	}
 }
 
+// TestBarrierPassesRole: WithRole is kept by Union, and is no barrier.
+func TestBarrierPassesRole(t *testing.T) {
+	r := BarrierPasses{}.WithRole()
+	if !r.HoldsRole() || r.IsZero() || (BarrierPasses{}).HoldsRole() || !(BarrierPasses{}).Union(r).HoldsRole() || !r.With(BarrierLabelApproval).HoldsRole() ||
+		!r.Limited(WrittenIssue).HoldsRole() || (BarrierPasses{}).Limited(WrittenIssue).HoldsRole() {
+		t.Errorf("%s: the role is lost, or given to who has none", r)
+	}
+}
+
 // TestBarrierNames: the barriers and their names, in their order.
 func TestBarrierNames(t *testing.T) {
 	var got []string

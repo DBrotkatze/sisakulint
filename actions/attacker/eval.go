@@ -71,11 +71,12 @@ var existingBranchRows = []row{
 
 // KeptExistingBranch is Kept for workflow_run after the run of a pull
 // request that the attacker opens between two branches that the repository
-// already has. Of that run the attacker writes the title, which
+// already has: false for an attacker who is not taken to open one
+// (opensExistingBranch). Of that run the attacker writes the title, which
 // github.event.workflow_run.display_title holds, and no code: it is no run
 // of the table (Runs), and only a reader of that value asks for it.
 func (t Table) KeptExistingBranch(p PlacedIf, e analysis.EventActivity) bool {
-	if e.Name() != workflow.EventNameWorkflowRun {
+	if e.Name() != workflow.EventNameWorkflowRun || !t.opensExistingBranch() {
 		return false
 	}
 	rows := slices.Concat(repositoryRows, workflowRunRows, existingBranchRows)
@@ -83,8 +84,12 @@ func (t Table) KeptExistingBranch(p PlacedIf, e analysis.EventActivity) bool {
 }
 
 // KeptValue is Kept with the value at path the string v: whether a run
-// whose value at path is v may get past c.
+// whose value at path is v may get past c: none when the value is not the
+// attacker's (WritesValue).
 func (t Table) KeptValue(p PlacedIf, e analysis.EventActivity, path []expr.PathElem, v string) bool {
+	if !t.WritesValue(e, path) {
+		return false
+	}
 	set := func(lookup func([]expr.PathElem) (expr.Value, bool)) func([]expr.PathElem) (expr.Value, bool) {
 		return func(p []expr.PathElem) (expr.Value, bool) {
 			if samePath(path, p) {
@@ -118,10 +123,10 @@ func (t Table) KeptCode(p PlacedIf, e analysis.EventActivity) bool {
 // KeptActor is whether the attacker may trigger e themselves, as its
 // actor, in a run in which c is not false: an activity type they trigger
 // (acts), read with them as the actor, in a run of their own or of their
-// pull request from a branch of the repository, which they open but do
-// not push to. workflow_run's actor is that of the run before it, which
-// may be theirs. A check of the actor, such as an agent action's, passes
-// or stops them there.
+// pull request from a branch of the repository, which they may open
+// (opensExistingBranch) but do not push to. workflow_run's actor is that
+// of the run before it, which may be theirs. A check of the actor, such as
+// an agent action's, passes or stops them there.
 func (t Table) KeptActor(p PlacedIf, e analysis.EventActivity) bool {
 	for _, k := range t.actorRuns(e) {
 		if p.truth(eventOf(e), lookupRows(e, t.rowsOf(e, k, true)), nil) != expr.TruthFalse {
@@ -182,10 +187,15 @@ func actorRuns(e analysis.EventActivity) []RunKind {
 // another's comment on what the attacker wrote, whose own rows are not
 // theirs; not Dependabot's, whose bot the agent actions refuse (as read on
 // 2026-10-10). A path not below github (env, inputs) is read as the
-// attacker's in every run: where it came from is not followed.
+// attacker's in every run: where it came from is not followed. With an
+// empty path the value is any text of theirs that the run may read, such as
+// a comment they wrote before on the pull request of a review.
 func (t Table) KeptOthers(p PlacedIf, e analysis.EventActivity, path []expr.PathElem) bool {
 	o, ok := objects[e.Name()]
 	if !ok || o.anyActor {
+		return false
+	}
+	if !t.WritesValue(e, path) {
 		return false
 	}
 	key, isBelow := below("github", path)
@@ -200,6 +210,12 @@ func (t Table) KeptOthers(p PlacedIf, e analysis.EventActivity, path []expr.Path
 		case RunOthersComment:
 			if isBelow && !onObject(o.on, key) {
 				continue // the comment's own: not the attacker's
+			}
+			if ofReviewed(e, path) { // of their own pull request
+				if p.truth(eventOf(e), lookupRows(e, t.added(e, k, slices.Concat(repositoryRows, onRows(e, true)))), nil) != expr.TruthFalse {
+					return true
+				}
+				continue
 			}
 		}
 		if t.Truth(p, e, k) != expr.TruthFalse {

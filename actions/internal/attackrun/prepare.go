@@ -87,7 +87,10 @@ var absolutePath = regexp.MustCompile(`(^|[^A-Za-z0-9_.$}/-])/?(usr|bin|sbin|opt
 // carrier must not pass for a value the example keeps out. A carrier that
 // no payload of the workflow's attacker's events has goes in empty, and
 // one that is an object or an array goes in as Object or Array (valueIn).
-func Prepare(e lint.Example) (Preparation, error) {
+func Prepare(e lint.Example) (Preparation, error) { return PrepareFor(e, attacker.Outsider) }
+
+// PrepareFor is Prepare for the attacker of t.
+func PrepareFor(e lint.Example, t attacker.Table) (Preparation, error) {
 	a := e.Notes.AttackValue
 	if a.IsZero() {
 		return Preparation{}, errors.New("the example has no attack-value")
@@ -109,7 +112,7 @@ func Prepare(e lint.Example) (Preparation, error) {
 				continue
 			}
 			for _, st := range am.Runs.Value.Steps.Value.Items {
-				s, w, r := stepOf(name, "runs."+st.Place.String(), nil, nil, st, nil, carrier, a.Value(), anyEvent)
+				s, w, r := stepOf(t, name, "runs."+st.Place.String(), nil, nil, st, nil, carrier, a.Value(), anyEvent)
 				wrapped = wrapped || w
 				if r != UnrunNone {
 					return Preparation{Unrun: r}, nil
@@ -125,9 +128,12 @@ func Prepare(e lint.Example) (Preparation, error) {
 			continue
 		}
 		evs := taint.EventsWithAnyCaller(w, taint.TableEvents())
+		at := valuePath(carrier)
+		if at != nil { // the events whose value there the attacker writes
+			evs = slices.DeleteFunc(slices.Clone(evs), func(e analysis.EventActivity) bool { return !t.WritesValue(e, at) })
+		}
 		eventless = eventless || len(evs) == 0
 		value := valueIn(evs, carrier, a.Value())
-		at := valuePath(carrier)
 		if value != a.Value() && value != "" {
 			at = nil // Object or Array, which no if reads as the text
 		}
@@ -138,8 +144,8 @@ func Prepare(e lint.Example) (Preparation, error) {
 			j := je.Value.Value
 			for _, st := range j.Steps.Value.Items {
 				envs := []workflow.Field[workflow.Map[workflow.String]]{w.Env, j.Env}
-				s, wr, r := stepOf(name, "jobs."+je.Key.AsString()+"."+st.Place.String(), w, &j, st, envs, carrier, value, evs)
-				if (s != nil || r != UnrunNone) && !kept(evs, at, value, append(attacker.JobIfs(w, &j), attacker.StepIf(w, &j, st.If))...) {
+				s, wr, r := stepOf(t, name, "jobs."+je.Key.AsString()+"."+st.Place.String(), w, &j, st, envs, carrier, value, evs)
+				if (s != nil || r != UnrunNone) && !kept(t, evs, at, value, append(attacker.JobIfs(w, &j), attacker.StepIf(w, &j, st.If))...) {
 					skipped = true
 					continue
 				}
@@ -224,27 +230,27 @@ func given(shell workflow.Field[workflow.String]) bool {
 // step before it failed, in an attacker's run of some event of evs: p is not
 // false in a job that failed (attacker.JobStateFailed), read in its syntax
 // tree.
-func afterFailure(evs []analysis.EventActivity, p attacker.PlacedIf) bool {
+func afterFailure(t attacker.Table, evs []analysis.EventActivity, p attacker.PlacedIf) bool {
 	return slices.ContainsFunc(evs, func(e analysis.EventActivity) bool {
-		return attacker.Outsider.RunTruth(p, e, attacker.JobStateFailed) != expr.TruthFalse
+		return t.RunTruth(p, e, attacker.JobStateFailed) != expr.TruthFalse
 	})
 }
 
 // kept is whether an attacker's run of some event of evs passes every if of ifs,
 // with the value at the reference at (attacker.Table.KeptValue) when there is
 // one.
-func kept(evs []analysis.EventActivity, at []expr.PathElem, value string, ifs ...attacker.PlacedIf) bool {
+func kept(t attacker.Table, evs []analysis.EventActivity, at []expr.PathElem, value string, ifs ...attacker.PlacedIf) bool {
 	return slices.ContainsFunc(evs, func(e analysis.EventActivity) bool {
 		return !slices.ContainsFunc(ifs, func(p attacker.PlacedIf) bool {
 			if at != nil {
 				// the run of a pull request between two branches, whose
 				// title the attacker writes
-				if isTitle(at) && attacker.Outsider.KeptExistingBranch(p, e) {
+				if isTitle(at) && t.KeptExistingBranch(p, e) {
 					return false
 				}
-				return !attacker.Outsider.KeptValue(p, e, at, value)
+				return !t.KeptValue(p, e, at, value)
 			}
-			return !attacker.Outsider.Kept(p, e)
+			return !t.Kept(p, e)
 		})
 	})
 }
@@ -273,7 +279,7 @@ func valuePath(carrier string) []expr.PathElem {
 // an env it sees (envs, outermost first, then its own), has
 // ${{ <carrier> }}. wrapped is whether the carrier is inside another
 // expression there. evs are the events whose runs read the if of st.
-func stepOf(file facts.InputPath, where string, w *workflow.Workflow, job *workflow.Job, st workflow.Step, envs []workflow.Field[workflow.Map[workflow.String]], carrier, value string, evs []analysis.EventActivity) (s *ScriptStep, wrapped bool, unrun UnrunReason) {
+func stepOf(t attacker.Table, file facts.InputPath, where string, w *workflow.Workflow, job *workflow.Job, st workflow.Step, envs []workflow.Field[workflow.Map[workflow.String]], carrier, value string, evs []analysis.EventActivity) (s *ScriptStep, wrapped bool, unrun UnrunReason) {
 	if st.Run.Status != workflow.Present {
 		return nil, false, UnrunNone
 	}
@@ -340,7 +346,7 @@ func stepOf(file facts.InputPath, where string, w *workflow.Workflow, job *workf
 	if absolutePath.MatchString(script) {
 		return nil, wrapped, UnrunAbsolutePathCommand
 	}
-	out := &ScriptStep{File: file, Where: where, Script: script, OptionWords: options, PositionalWords: positional, AfterFailure: afterFailure(evs, attacker.StepIf(w, job, st.If))}
+	out := &ScriptStep{File: file, Where: where, Script: script, OptionWords: options, PositionalWords: positional, AfterFailure: afterFailure(t, evs, attacker.StepIf(w, job, st.If))}
 	for _, k := range order {
 		if v, ok := env[k]; ok {
 			out.Env = append(out.Env, k+"="+v)

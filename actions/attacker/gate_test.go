@@ -74,18 +74,36 @@ func TestActorListed(t *testing.T) {
 		{"a bool: 'false'", "", "${{ github.event_name == 'issue_comment' && github.actor }}", opened, F, false},
 		{"null", "", "${{ null }}", opened, F, false},
 		{"the owner of their fork", "", "${{ github.event.pull_request.head.repo.owner.login }}", prt, T, false},
-		{"a review on a pull request the attacker opened from a branch of the repository", "", "${{ github.event.pull_request.user.login }}", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), T, false},
+		{"a review: an outsider opened no pull request from a branch of the repository", "", "${{ github.event.pull_request.user.login }}", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), F, false},
 		{"a review: the owner of the head is the repository's", "", "${{ github.event.pull_request.head.repo.owner.login }}", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), F, false},
-		// GitHub lets no author approve their own pull request
-		{"an approved review on their own pull request", "github.event.review.state == 'approved'", "${{ github.event.pull_request.user.login }}", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), F, false},
-		{"an approved review, in upper case", "github.event.review.state == 'APPROVED'", "${{ github.event.pull_request.user.login }}", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), F, false},
-		{"a review that is not approved on their own pull request", "github.event.review.state != 'approved'", "${{ github.event.pull_request.user.login }}", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), T, false},
-		{"a commented review on their own pull request", "github.event.review.state == 'commented'", "${{ github.event.pull_request.user.login }}", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), T, false},
 		{"an approved review, the reviewer as the gate", "github.event.review.state == 'approved'", "${{ github.actor }}", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), T, false},
 	} {
 		ifs, v := gateOf(t, c.cond, c.value)
 		if listed, anyone := Outsider.ActorListed(ifs, c.e, v); listed != c.listed || anyone != c.anyone {
 			t.Errorf("%s: listed %v anyone %v, want %v %v", c.name, listed, anyone, c.listed, c.anyone)
+		}
+	}
+}
+
+// TestActorListedReader: the gate of a reader, who is taken to open a pull
+// request from a branch of the repository, on their own review of it.
+func TestActorListedReader(t *testing.T) {
+	const T, F = expr.TruthTrue, expr.TruthFalse
+	review := ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted)
+	for _, c := range []struct {
+		cond   string
+		listed expr.Truth
+	}{
+		{"", T},
+		// GitHub lets no author approve their own pull request
+		{"github.event.review.state == 'approved'", F},
+		{"github.event.review.state == 'APPROVED'", F},
+		{"github.event.review.state != 'approved'", T},
+		{"github.event.review.state == 'commented'", T},
+	} {
+		ifs, v := gateOf(t, c.cond, "${{ github.event.pull_request.user.login }}")
+		if listed, anyone := reader.ActorListed(ifs, review, v); listed != c.listed || anyone {
+			t.Errorf("%s: listed %v anyone %v, want %v", c.cond, listed, anyone, c.listed)
 		}
 	}
 }

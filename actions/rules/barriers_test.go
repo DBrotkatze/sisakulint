@@ -3,6 +3,7 @@ package rules
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -28,6 +29,10 @@ func TestBarriersOfMatchesBoundary(t *testing.T) {
 			if got.Passes(b) != want {
 				t.Errorf("%s %s: %v, want %v", v, b, got.Passes(b), want)
 			}
+		}
+		// those who hold an account with a role, not a token
+		if got.HoldsRole() != slices.Contains(accountAttackers, v) {
+			t.Errorf("%s: holds a role: %v", v, got.HoldsRole())
 		}
 	}
 }

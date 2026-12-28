@@ -135,14 +135,15 @@ func TestEventsAllNoStacked(t *testing.T) {
 
 // TestFilterAttackerRun: an if that keeps the attacker's pull request out
 // keeps pull_request_target out; one Dependabot's push passes does not,
-// nor one a pull request from a branch of the repository passes.
+// one that only a pull request from a branch of the repository passes does,
+// which the attacker, with no role in the repository, does not open.
 func TestFilterAttackerRun(t *testing.T) {
 	syn := analysis.MustEventActivity(workflow.EventNamePullRequestTarget, workflow.ActivityTypeSynchronize)
 	for _, c := range []struct {
 		cond string
 		n    int
 	}{
-		{"github.event.pull_request.head.repo.full_name == github.repository", 1},
+		{"github.event.pull_request.head.repo.full_name == github.repository", 0},
 		{"github.actor == 'dependabot[bot]'", 1},
 		{"github.event.pull_request.user.login == 'dependabot[bot]'", 0},
 	} {
@@ -153,13 +154,14 @@ func TestFilterAttackerRun(t *testing.T) {
 	}
 }
 
-// TestFilterCode: the head's full name keeps the attacker's code out, not
-// their values.
+// TestFilterCode: the head's full name keeps the code of an attacker with
+// the read role out, not their values.
 func TestFilterCode(t *testing.T) {
+	reader := attacker.TableOf(analysis.BarrierPasses{}.With(analysis.BarrierAssociationMember).WithRole())
 	syn := analysis.MustEventActivity(workflow.EventNamePullRequestTarget, workflow.ActivityTypeSynchronize)
 	w, _ := workflow.Parse(cst.ParseMode([]byte("on: pull_request_target\njobs:\n  a:\n    if: github.event.pull_request.head.repo.full_name == github.repository\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"), cst.ModeGitHub))
 	c := w.Jobs.Value.Entries[0].Value.Value.If
-	if len(Filter(attacker.Outsider, []analysis.EventActivity{syn}, attacker.StepIf(nil, nil, c))) != 1 || len(FilterCode(attacker.Outsider, []analysis.EventActivity{syn}, attacker.StepIf(nil, nil, c))) != 0 {
-		t.Errorf("Filter %v, FilterCode %v", Filter(attacker.Outsider, []analysis.EventActivity{syn}, attacker.StepIf(nil, nil, c)), FilterCode(attacker.Outsider, []analysis.EventActivity{syn}, attacker.StepIf(nil, nil, c)))
+	if len(Filter(reader, []analysis.EventActivity{syn}, attacker.StepIf(nil, nil, c))) != 1 || len(FilterCode(reader, []analysis.EventActivity{syn}, attacker.StepIf(nil, nil, c))) != 0 {
+		t.Errorf("Filter %v, FilterCode %v", Filter(reader, []analysis.EventActivity{syn}, attacker.StepIf(nil, nil, c)), FilterCode(reader, []analysis.EventActivity{syn}, attacker.StepIf(nil, nil, c)))
 	}
 }

@@ -86,10 +86,11 @@ func refusesForks(s workflow.Step, ref string) (refuses bool, unless *MissingCom
 // commit of ForksUnless. On a step that refuses forks, a gate does not count
 // on pull_request and pull_request_target, where the pull request of someone
 // who cannot write to the repository is taken for one from a fork, which the
-// step skips (one between two branches of the repository is not, the
-// undetected form existing-branch-pull-request of the rules). The comments,
-// the reviews and workflow_run stay: they may be about a pull request or a
-// run of the repository itself.
+// step skips (one between two branches of the repository, which an account
+// with a role is assumed to open, is not, the undetected form
+// existing-branch-pull-request of the rules). The comments, the reviews and
+// workflow_run stay: they may be about a pull request or a run of the
+// repository itself.
 func (s Step) GateEvents(evs []analysis.EventActivity) (on, unless []analysis.EventActivity) {
 	if !s.RefusesForks {
 		return evs, nil

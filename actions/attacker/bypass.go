@@ -243,7 +243,7 @@ func acting(e analysis.EventActivity) []func([]expr.PathElem) (expr.Value, bool)
 	if !acts(e) {
 		return nil // the attacker does not trigger it: one who can write does (labeled)
 	}
-	for _, k := range Runs(e) {
+	for _, k := range Outsider.runs(e) {
 		if k != RunOthersComment { // someone else writes it
 			out = append(out, lookupRows(e, Outsider.rowsOf(e, k, k != RunDependabot)))
 		}
@@ -258,7 +258,7 @@ func actingOwn(e analysis.EventActivity) []func([]expr.PathElem) (expr.Value, bo
 		return nil
 	}
 	var out []func([]expr.PathElem) (expr.Value, bool)
-	for _, k := range Runs(e) {
+	for _, k := range Outsider.runs(e) {
 		if k != RunOthersComment && k != RunDependabot {
 			out = append(out, lookupRows(e, Outsider.rowsOf(e, k, true)))
 		}

@@ -238,7 +238,8 @@ func Filter(t attacker.Table, evs []analysis.EventActivity, ifs ...attacker.Plac
 
 // filterTitle keeps the events of evs on which the run of a pull request
 // between two branches of the repository passes every if of ifs
-// (attacker.Table.KeptExistingBranch).
+// (attacker.Table.KeptExistingBranch): none for an attacker who is not
+// taken to open such a pull request.
 func filterTitle(t attacker.Table, evs []analysis.EventActivity, ifs ...attacker.PlacedIf) []analysis.EventActivity {
 	var out []analysis.EventActivity
 	for _, e := range evs {

@@ -161,6 +161,7 @@ var aiActionUnsafeSandboxMeta = lint.Meta{
 		jobEnvComposite(true),
 		windowsLabelOtherOS(true),
 		wholeEnv,
+		existingBranchAgentLimit,
 		mergedCommitPush(),
 		{ID: lint.MustUndetectedFormID("other-agent-action"), Text: "an action that runs an AI agent and is not in the linter's table of the actions that run an AI agent, such as a wrapper action in another repository", Disposition: lint.Todo(lint.NeedFact)},
 		{ID: lint.MustUndetectedFormID("remote-composite"), Text: agentRemoteCompositeText, Disposition: lint.Todo(lint.NeedFact)},
