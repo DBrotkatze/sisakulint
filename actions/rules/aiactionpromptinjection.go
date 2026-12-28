@@ -263,7 +263,7 @@ var (
 
 // actorNotAuthorPre is that the actions check the actor of the run, not the
 // author of what it reads: the rules of the AI agent actions share it.
-var actorNotAuthorPre = lint.Precondition{ID: actorNotAuthor, Text: "the actions check the actor of the run, not the author of what it reads: a maintainer's label or comment on the attacker's issue gets past the check, and so does the attacker where an input of the action, such as allowed_non_write_users, lets the attacker in. A maintainer's review of a pull request that the attacker opened between two branches that others pushed to the repository gets past the check too: anyone with read access can open a pull request between two branches that the repository already has. That the run of such a review has the secrets and the token that the workflow asks for is inferred: the runs of reviews that the authors of the linter saw were of pull requests that the owner of the repository opened", Cites: []lint.Citation{claudePerms, codexActorCheck}}
+var actorNotAuthorPre = lint.Precondition{ID: actorNotAuthor, Text: "the actions check the actor of the run, not the author of what it reads: a maintainer's label or comment on the attacker's issue gets past the check, and so does the attacker where an input of the action, such as allowed_non_write_users, lets the attacker in. A maintainer's review of a pull request of another person from a branch of the repository, on which the attacker wrote a comment before, gets past the check too, and the agent can read the comment. In a run of the linter that adds an attacker with a role in the repository, a maintainer's review of a pull request that the attacker opened between two branches that others pushed to the repository gets past the check too, and the title and the body of the pull request are the text of the attacker: the linter assumes, without having seen it on GitHub, that such an attacker can open the pull request. That the run of such a review has the secrets and the token that the workflow asks for is inferred: the runs of reviews that the authors of the linter saw were of pull requests that the owner of the repository opened", Cites: []lint.Citation{claudePerms, codexActorCheck}}
 
 // promptActors are those who write what the injection rules read, but the
 // editor of a wiki and the author of a merged commit, and without the
@@ -321,7 +321,7 @@ var aiActionPromptInjectionMeta = lint.Meta{
 	Citations: []lint.Citation{cvss},
 	Targets:   []lint.InputKind{lint.InputKindWorkflow, lint.InputKindActionMetadata},
 	UndetectedForms: withCalleeUndetected([]lint.UndetectedForm{
-		forkReviewLimit, forkDefaultRefLimit, existingBranchLimit,
+		forkReviewLimit, forkDefaultRefLimit, existingBranchLimit, existingBranchAgentValueLimit(""),
 		repositoryDispatchLimit, appCommitEventLimit, dispatchRelayLimit, dispatchInputCallLimit, dispatchDerivedLimit,
 		jobEnvComposite(false),
 		windowsLabelOtherOS(false),

@@ -40,20 +40,26 @@ var (
 // addedForms are, for each rule, the undetected forms whose example the
 // rule reports on in a run that adds each of the attackers: the forms of
 // an if of author_association (insider-association), of vars and secrets
-// (not-attacker), and of a label that the approval waits for. A test of
-// the rules holds each to its example (lint.Registry.CheckExamples).
+// (not-attacker), of a label that the approval waits for, and of an if that
+// lets in only a pull request from a branch of the repository
+// (existing-branch-value, existing-branch-agent, existing-branch-target). A
+// test of the rules holds each to its example (lint.Registry.CheckExamples).
 var addedForms = map[lint.RuleID]map[lint.UndetectedFormID][]lint.AddedAttacker{
-	ArgumentInjectionID:  {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers},
-	ArtifactPoisoningID:  {insiderAssociationLimit.ID: associationAttackers},
-	CachePoisoningID:     labelForms(scriptLabelLimit, outsideBotLabelLimit, labelerPullRequestLimit, labelerOtherEventLimit, labelerNotInputLimit),
-	CodeInjectionID:      {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers},
-	DangerousTriggersID:  withForm(labelForms(scriptLabelLimit, outsideBotLabelLimit, labelerPullRequestLimit, labelerOtherEventLimit, labelerNotInputLimit), insiderAssociationLimit.ID, associationAttackers),
-	EnvpathInjectionID:   {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers},
-	EnvvarInjectionID:    {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers},
-	OutputClobberingID:   {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers},
-	RequestForgeryID:     {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers},
-	SetOutputInjectionID: {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers},
-	UnsecureCommandsID:   {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers},
+	ArgumentInjectionID:       {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers, existingBranchValueLimit.ID: accountAttackers},
+	ArtifactPoisoningID:       {insiderAssociationLimit.ID: associationAttackers},
+	AIActionExcessiveToolsID:  {existingBranchAgentLimit.ID: accountAttackers, existingBranchValueLimit.ID: accountAttackers},
+	AIActionExecutionOrderID:  {existingBranchAgentLimit.ID: accountAttackers},
+	AIActionPromptInjectionID: {existingBranchValueLimit.ID: accountAttackers},
+	AIActionUnsafeSandboxID:   {existingBranchAgentLimit.ID: accountAttackers},
+	CachePoisoningID:          withForm(labelForms(scriptLabelLimit, outsideBotLabelLimit, labelerPullRequestLimit, labelerOtherEventLimit, labelerNotInputLimit), existingBranchTargetLimit.ID, accountAttackers),
+	CodeInjectionID:           {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers, existingBranchValueLimit.ID: accountAttackers},
+	DangerousTriggersID:       withForm(withForm(labelForms(scriptLabelLimit, outsideBotLabelLimit, labelerPullRequestLimit, labelerOtherEventLimit, labelerNotInputLimit), insiderAssociationLimit.ID, associationAttackers), existingBranchTargetLimit.ID, accountAttackers),
+	EnvpathInjectionID:        {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers, existingBranchValueLimit.ID: accountAttackers},
+	EnvvarInjectionID:         {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers, existingBranchValueLimit.ID: accountAttackers},
+	OutputClobberingID:        {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers, existingBranchValueLimit.ID: accountAttackers},
+	RequestForgeryID:          {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers, existingBranchValueLimit.ID: accountAttackers},
+	SetOutputInjectionID:      {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers, existingBranchValueLimit.ID: accountAttackers},
+	UnsecureCommandsID:        {insiderAssociationLimit.ID: associationAttackers, notAttackerLimit.ID: valueAttackers, existingBranchValueLimit.ID: accountAttackers},
 	UntrustedCheckoutID: withForm(withForm(labelForms(scriptLabelLimit, outsideBotLabelLimit, labelerPullRequestLimit, labelerOtherEventLimit, labelerNotInputLimit),
 		approvedLimitID, labelAttackers), insiderAssociationLimit.ID, accountAttackers),
 }

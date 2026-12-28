@@ -230,6 +230,7 @@ var argumentInjectionMeta = lint.Meta{
 		comparedLimit,
 		newActivityTypeLimit,
 		insiderAssociationLimit,
+		existingBranchValueLimit,
 	}),
 	FalsePositiveForms: withCallee([]lint.FalsePositiveForm{
 		forkFlagReview(kindArgumentInjectionOption),

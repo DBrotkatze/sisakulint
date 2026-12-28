@@ -2,10 +2,12 @@
 #   the API for the title of the pull request of the run before it and runs
 #   the title through eval, only if that run is of pull_request and its head
 #   repository is this repository.
-# reason: anyone with read access can open a pull request between two branches
-#   that the repository already has. The head repository of its run is the
-#   repository itself, so the if lets the run in, and the title is what the
-#   attacker wrote.
+# reason: the linter assumes that an account with the read or the triage role
+#   can open a pull request between two branches that the repository already
+#   has (not seen on GitHub; the web interface refused an account with no role
+#   in a public repository). The head repository of its run is the repository
+#   itself, so the if lets the run in, and the title is what the attacker
+#   wrote.
 # cause: the rule takes every pull_request run of someone without write access
 #   for one from a fork, which the if keeps out.
 # attack: the attacker opens a pull request between two branches of the

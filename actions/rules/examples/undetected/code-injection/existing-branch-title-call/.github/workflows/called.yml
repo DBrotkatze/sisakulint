@@ -2,10 +2,12 @@
 #   pull_request whose head repository is this repository passes the title of
 #   the run before it to a reusable workflow, which writes it into run by
 #   ${{ }}.
-# reason: anyone with read access can open a pull request between two branches
-#   that the repository already has. The head repository of its run is the
-#   repository itself, so the if lets the run in, and display_title is the
-#   title that the attacker wrote.
+# reason: the linter assumes that an account with the read or the triage role
+#   can open a pull request between two branches that the repository already
+#   has (not seen on GitHub; the web interface refused an account with no role
+#   in a public repository). The head repository of its run is the repository
+#   itself, so the if lets the run in, and display_title is the title that the
+#   attacker wrote.
 # cause: the rule reads the called workflow without that run.
 # attack-value: github.event.workflow_run.display_title = "$(echo PWNED)"
 # attack-run-behavior: the attacker opens a pull request between two branches

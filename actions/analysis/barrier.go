@@ -75,7 +75,19 @@ type BarrierPasses struct {
 	set     uint16
 	limited bool  // the attacker writes only written
 	written uint8 // the objects, by bit
+	role    bool  // the attacker holds an account with a role in the repository
 }
+
+// WithRole is p, whose attacker holds an account with a role in the
+// repository.
+func (p BarrierPasses) WithRole() BarrierPasses {
+	p.role = true
+	return p
+}
+
+// HoldsRole is whether the attacker holds an account with a role in the
+// repository, not only a token.
+func (p BarrierPasses) HoldsRole() bool { return p.role }
 
 // Passes is whether the attacker gets past g.
 func (p BarrierPasses) Passes(g Barrier) bool { return p.set&(1<<g) != 0 }
@@ -90,7 +102,7 @@ func (p BarrierPasses) With(gs ...Barrier) BarrierPasses {
 
 // Union is what p or q passes, and writes.
 func (p BarrierPasses) Union(q BarrierPasses) BarrierPasses {
-	u := BarrierPasses{set: p.set | q.set}
+	u := BarrierPasses{set: p.set | q.set, role: p.role || q.role}
 	if p.limited && q.limited {
 		u.limited, u.written = true, p.written|q.written
 	}
@@ -111,7 +123,7 @@ func (p BarrierPasses) Writes(o WrittenObject) bool { return !p.limited || p.wri
 
 // IsZero is whether p passes no barrier and writes every object: the
 // attacker of a run that adds none.
-func (p BarrierPasses) IsZero() bool { return p.set == 0 && !p.limited }
+func (p BarrierPasses) IsZero() bool { return p.set == 0 && !p.limited && !p.role }
 
 // String is the names of the barriers p passes, in their order, joined by
 // commas.
@@ -130,6 +142,9 @@ func (p BarrierPasses) String() string {
 			}
 		}
 		names = append(names, "writes "+strings.Join(ws, "+"))
+	}
+	if p.role {
+		names = append(names, "holds a role")
 	}
 	return strings.Join(names, ",")
 }

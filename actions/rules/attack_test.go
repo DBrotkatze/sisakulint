@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gh-intel/sisakulint/actions/attacker"
 	"github.com/gh-intel/sisakulint/actions/internal/attackrun"
 	"github.com/gh-intel/sisakulint/actions/internal/commandtest"
 	"github.com/gh-intel/sisakulint/actions/lint"
@@ -70,7 +71,8 @@ func TestExampleAttacks(t *testing.T) {
 // inconclusive kind must show the harm and a true negative must not, with
 // no step failing.
 func attackResult(x ExampleLocation, m attackrun.Marker, held bool) (string, error) {
-	p, err := attackrun.Prepare(x.Example)
+	t, who := attackerOf(x)
+	p, err := attackrun.PrepareFor(x.Example, t)
 	if err != nil {
 		return "error", err
 	}
@@ -91,7 +93,7 @@ func attackResult(x ExampleLocation, m attackrun.Marker, held bool) (string, err
 		result = "harm shows"
 	}
 	if !held {
-		return result, nil
+		return result + who, nil
 	}
 	want := x.What != lint.ExampleTrueNegative
 	switch {
@@ -101,6 +103,24 @@ func attackResult(x ExampleLocation, m attackrun.Marker, held bool) (string, err
 		return result, fmt.Errorf("the harm shows %v, want %v; stdout %q, env %q, output %q, path %q", shows, want, seen.Stdout, seen.Env, seen.Output, seen.Path)
 	}
 	return result, nil
+}
+
+// attackerOf is the table that the ifs of x are read with, and its mark in
+// the golden file: for an undetected form that a run that adds read-member
+// reports, the table of that attacker, so that the harm of the form shows.
+func attackerOf(x ExampleLocation) (attacker.Table, string) {
+	id, _, _ := strings.Cut(x.ID, ".")
+	for _, r := range All() {
+		if r.Meta().ID != x.Rule || x.What != lint.ExampleUndetected {
+			continue
+		}
+		for _, f := range r.Meta().UndetectedForms {
+			if f.ID.String() == id && slices.Contains(f.AddedAttackers, lint.AddedAttackerReadMember) {
+				return attacker.TableOf(BarriersOf([]lint.AddedAttacker{lint.AddedAttackerReadMember})), " (read-member)"
+			}
+		}
+	}
+	return attacker.Outsider, ""
 }
 
 // markerText is what a value has, to show the harm of a marker when it

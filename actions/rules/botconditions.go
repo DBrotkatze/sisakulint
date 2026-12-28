@@ -98,6 +98,7 @@ var botConditionsMeta = lint.Meta{
 		forkReviewLimit,
 		{ID: lint.MustUndetectedFormID("caller-value"), Text: "an actor compared in an action through inputs.<name>, which a caller gives under with:, such as with: who: ${{ github.actor }}: the rule does not follow the value under with: into inputs.<name>", Disposition: lint.Todo(lint.NeedRepoFile)},
 		outsideCallerLimit,
+		botExistingBranchLimit,
 		{ID: lint.MustUndetectedFormID("not-attacker-event"), Text: "a comparison with a bot in a workflow that runs on no privileged event (not privileged events: push, schedule): no run of Dependabot's push to the attacker's pull request reaches it", Disposition: lint.NoAddedGain()},
 		{ID: lint.MustUndetectedFormID("actor-in-step-output"), Text: "the actor compared through the output of a step or an env", Disposition: lint.Todo(lint.NeedSameFile)},
 		{ID: lint.MustUndetectedFormID("path-first"), Text: "the actor as the first argument of contains, startsWith or endsWith (endsWith(github.actor, '[bot]')), which the rule does not read as a comparison", Disposition: lint.Todo(lint.NeedSameFile)},
@@ -113,3 +114,11 @@ var botConditionsMeta = lint.Meta{
 		PossibleSideEffects: []ir.SideEffect{ir.SideEffectActorNotCompared},
 	}},
 }
+
+// botExistingBranchLimit is existingBranchComparisonLimit for a comparison
+// of the actor with a bot.
+var botExistingBranchLimit = func() lint.UndetectedForm {
+	f := existingBranchComparisonLimit
+	f.Text += " Whether such an account can have a bot act on such a pull request is not known: where the attacker starts the job, the rule reports the comparison as the Inconclusive kind other-bot"
+	return f
+}()

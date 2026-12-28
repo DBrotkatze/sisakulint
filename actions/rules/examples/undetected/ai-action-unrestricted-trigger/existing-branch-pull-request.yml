@@ -1,9 +1,11 @@
 # situation: on pull_request_target opened, claude-code-action has
 #   allowed_non_write_users '*' with a github_token, and
 #   does not set allow_fork_prs.
-# reason: anyone with read access can open a pull request between two branches
-#   that the repository already has. The head repository of such a pull
-#   request is the repository itself, so the action does not skip it, and
+# reason: the linter assumes that an account with the read or the triage role
+#   can open a pull request between two branches that the repository already
+#   has (not seen on GitHub; the web interface refused an account with no role
+#   in a public repository). The head repository of such a pull request is the
+#   repository itself, so the action does not skip it, and
 #   allowed_non_write_users '*' lets its author in.
 # cause: the rule takes every pull request of someone without write access for
 #   one from a fork, which the action skips.
