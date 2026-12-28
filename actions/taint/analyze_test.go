@@ -849,19 +849,29 @@ jobs:
 }
 
 // TestRefDispatchChoice: an input of workflow_dispatch of the type choice
-// whose options are each of letters, digits and -_.,:/@+= alone is no gap,
-// in its three spellings; an input of the type string, an option with
-// another character, and an input workflow_call declares too stay gaps.
+// whose options are each of letters, digits and -_.,:/@+= alone, or of the
+// type boolean, is no gap, in its three spellings; an input of the type
+// string or number (GitHub does not check the value of a number input), an
+// option with another character, and an input workflow_call declares too
+// stay gaps.
 func TestRefDispatchChoice(t *testing.T) {
+	const choice = "        type: choice\n        options: [patch, minor, major]\n"
+	const boolean = "        type: boolean\n"
+	const call = "  workflow_call:\n    inputs:\n      kind: {type: string}\n"
 	for _, c := range []struct {
-		name, on string
-		want     []bool // whether each reference is a gap
+		name, kind, on string
+		want           []bool // whether each reference is a gap
 	}{
-		{"choice", "", []bool{false, false, false, true, true}},
-		{"another event", "  push:\n", []bool{false, false, false, true, true}},
-		{"call declares", "  workflow_call:\n    inputs:\n      kind: {type: string}\n", []bool{true, true, true, true, true}},
+		{"choice", choice, "", []bool{false, false, false, true, true}},
+		{"choice, another event", choice, "  push:\n", []bool{false, false, false, true, true}},
+		{"choice, call declares", choice, call, []bool{true, true, true, true, true}},
+		{"boolean", boolean, "", []bool{false, false, false, true, true}},
+		{"boolean, another event", boolean, "  push:\n", []bool{false, false, false, true, true}},
+		{"boolean, call declares", boolean, call, []bool{true, true, true, true, true}},
+		{"number", "        type: number\n", "", []bool{true, true, true, true, true}},
+		{"no type", "        default: a\n", "", []bool{true, true, true, true, true}},
 	} {
-		src := "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [patch, minor, major]\n      text: {type: string}\n      semi:\n        type: choice\n        options: [a, 'a;b']\n" + c.on +
+		src := "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n" + c.kind + "      text: {type: string}\n      semi:\n        type: choice\n        options: [a, 'a;b']\n" + c.on +
 			"jobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ inputs.kind }} ${{ github.event.inputs.kind }} ${{ inputs['kind'] }} ${{ inputs.text }} ${{ inputs.semi }}\n"
 		w, _ := workflow.Parse(cst.ParseMode([]byte(src), cst.ModeGitHub))
 		var got []bool

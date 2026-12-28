@@ -8,18 +8,21 @@ import (
 	"github.com/gh-intel/sisakulint/actions/lint"
 )
 
-// TestDispatchChoiceExamples: in the examples input-dispatch.choice, the
-// input of the type choice gives no place of input-dispatch, and the input
-// of the type string gives one.
+// TestDispatchChoiceExamples: in the examples input-dispatch.choice and
+// input-dispatch.boolean, the input of the type choice or boolean gives no
+// place of input-dispatch, and the input of the type string or number gives
+// one.
 func TestDispatchChoiceExamples(t *testing.T) {
 	for _, c := range []struct {
 		rule  lint.RuleID
+		file  string
 		lines []int // the lines of the places of input-dispatch
 	}{
-		{CodeInjectionID, []int{24}},
-		{SelfHostedRunnerID, []int{33}},
+		{CodeInjectionID, "input-dispatch.choice.yml", []int{24}},
+		{CodeInjectionID, "input-dispatch.boolean.yml", []int{25}},
+		{SelfHostedRunnerID, "input-dispatch.choice.yml", []int{33}},
 	} {
-		b, err := examples.ReadFile("examples/inconclusive/" + c.rule.String() + "/input-dispatch.choice.yml")
+		b, err := examples.ReadFile("examples/inconclusive/" + c.rule.String() + "/" + c.file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -32,7 +35,7 @@ func TestDispatchChoiceExamples(t *testing.T) {
 			}
 		}
 		if !slices.Equal(got, c.lines) {
-			t.Errorf("%s: places on lines %v, want %v", c.rule, got, c.lines)
+			t.Errorf("%s, %s: places on lines %v, want %v", c.rule, c.file, got, c.lines)
 		}
 	}
 }

@@ -577,8 +577,8 @@ func matrixLiteral(w *workflow.Workflow, j workflow.Job, path []expr.PathElem) b
 }
 
 // dispatchLiteral is whether the input name of workflow_dispatch of w is
-// of the type choice (workflow.On.DispatchChoices), each of its values of
-// letters, digits and -_.,:/@+= alone (matrixSafe), as a matrix value
+// of the type choice or boolean (workflow.On.DispatchChoices), each of its
+// values of letters, digits and -_.,:/@+= alone (matrixSafe), as a matrix value
 // written out is.
 func dispatchLiteral(w *workflow.Workflow, name string) bool {
 	if name == "" {
