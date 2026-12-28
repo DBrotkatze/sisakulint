@@ -276,6 +276,13 @@ const unknownNoComment = "the credential has no permission of issues, pull reque
 // discussion.
 const unknownDiscussion = "the token has no Discussions permission; whether it writes a discussion is not seen, and the row does not let the attacker write one"
 
+// roleAccounts are the added attackers who hold an account with a role in
+// the repository, each with the role; the others hold a token.
+var roleAccounts = []struct {
+	v    lint.AddedAttacker
+	role Role
+}{{lint.AddedAttackerReadMember, RoleRead}, {lint.AddedAttackerTriageAccount, RoleTriage}, {lint.AddedAttackerRequiredReviewer, RoleRead}}
+
 func writeList() []WriteRow {
 	issue, issueComment, pull := analysis.WrittenIssue, analysis.WrittenIssueComment, analysis.WrittenPullRequest
 	pullComment, review, discussion := analysis.WrittenPullRequestComment, analysis.WrittenPullRequestReview, analysis.WrittenDiscussion
@@ -292,10 +299,7 @@ func writeList() []WriteRow {
 	q := func(qs ...Quote) []Quote { return qs }
 	var rows []WriteRow
 	// the accounts: of the roles read and triage, which may do all of these
-	for _, x := range []struct {
-		v    lint.AddedAttacker
-		role Role
-	}{{lint.AddedAttackerReadMember, RoleRead}, {lint.AddedAttackerTriageAccount, RoleTriage}, {lint.AddedAttackerRequiredReviewer, RoleRead}} {
+	for _, x := range roleAccounts {
 		seen := sawReaderActs(x.role)
 		rows = append(rows,
 			doc(x.v, issue, true, q(rolesOpenIssue), seen),
@@ -347,7 +351,8 @@ func writeList() []WriteRow {
 var writeRows = writeList()
 
 // BarrierPassesOf are the barriers that an attacker of any of vs gets
-// past, and the objects they write: what a run that adds vs lets its
+// past, the objects they write, and whether they hold an account with a
+// role in the repository (roleAccounts): what a run that adds vs lets its
 // attacker past. A run that adds none passes none and writes every object.
 func BarrierPassesOf(vs []lint.AddedAttacker) analysis.BarrierPasses {
 	var out analysis.BarrierPasses
@@ -372,6 +377,11 @@ func BarrierPassesOf(vs []lint.AddedAttacker) analysis.BarrierPasses {
 		}
 		if limited {
 			p = p.Limited(writes...)
+		}
+		for _, a := range roleAccounts {
+			if a.v == v {
+				p = p.WithRole()
+			}
 		}
 		if i == 0 {
 			out = p

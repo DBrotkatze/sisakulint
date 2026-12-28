@@ -38,11 +38,15 @@ actions/rules/examples/undetected/code-injection/env-variable-sh.yml	undetected	
 actions/rules/examples/undetected/code-injection/env-variable-source.yml	undetected	no harm
 actions/rules/examples/undetected/code-injection/env-variable-structured.yml	undetected	no harm
 actions/rules/examples/undetected/code-injection/existing-branch-title-call/.github/workflows/called.yml	undetected	not run: carrier-not-in-run
+actions/rules/examples/undetected/code-injection/existing-branch-value.yml	undetected	harm shows (read-member)
+actions/rules/examples/undetected/code-injection/existing-branch-value.review.yml	undetected	harm shows (read-member)
+actions/rules/examples/undetected/code-injection/existing-branch-value.workflow-run.yml	undetected	harm shows (read-member)
 actions/rules/examples/undetected/code-injection/fixed.yml	undetected	not run: other-expression
 actions/rules/examples/undetected/code-injection/fork-review.yml	undetected	not run: skipped-by-if
+actions/rules/examples/undetected/code-injection/fork-review.by-owner.yml	undetected	not run: no-attacker-event
 actions/rules/examples/undetected/code-injection/if.yml	undetected	not run: carrier-absent
 actions/rules/examples/undetected/code-injection/if-compared.yml	undetected	no harm
-actions/rules/examples/undetected/code-injection/insider-association.yml	undetected	not run: skipped-by-if
+actions/rules/examples/undetected/code-injection/insider-association.yml	undetected	harm shows (read-member)
 actions/rules/examples/undetected/code-injection/login-startup-file.yml	undetected	no harm
 actions/rules/examples/undetected/code-injection/merged-pusher.yml	undetected	harm shows
 actions/rules/examples/undetected/code-injection/new-activity-type.yml	undetected	not run: no-attacker-event
@@ -90,7 +94,6 @@ actions/rules/examples/inconclusive/code-injection/step-output-run.ghsl-2026-207
 actions/rules/examples/true-positive/code-injection/controlled.yml	true-positive	harm shows
 actions/rules/examples/true-positive/code-injection/controlled.action-yaml/called/action.yaml	true-positive	harm shows
 actions/rules/examples/true-positive/code-injection/controlled.caller/.github/workflows/called.yml	true-positive	harm shows
-actions/rules/examples/true-positive/code-injection/controlled.existing-branch-title.yml	true-positive	harm shows
 actions/rules/examples/true-positive/code-injection/controlled.ghsa-6q4m-7476-932w.action.yml	true-positive	not run: carrier-wrapped
 actions/rules/examples/true-positive/code-injection/controlled.ghsa-7x29-qqmq-v6qc.action.yml	true-positive	not run: other-expression
 actions/rules/examples/true-positive/code-injection/controlled.ghsa-8v8w-v8xg-79rf.action.yml	true-positive	not run: carrier-wrapped
@@ -162,8 +165,8 @@ actions/rules/examples/true-negative/code-injection/controlled.needs-narrowed.ym
 actions/rules/examples/true-negative/code-injection/controlled.object-reference.yml	true-negative	no harm
 actions/rules/examples/true-negative/code-injection/controlled.pusher.yml	true-negative	not run: other-expression
 actions/rules/examples/true-negative/code-injection/controlled.review-diff.yml	true-negative	not run: other-expression
-actions/rules/examples/true-negative/code-injection/controlled.review-pull-request-counts.yml	true-negative	not run: other-expression
-actions/rules/examples/true-negative/code-injection/controlled.review-pull-request-times.yml	true-negative	not run: other-expression
+actions/rules/examples/true-negative/code-injection/controlled.review-pull-request-counts.yml	true-negative	not run: no-attacker-event
+actions/rules/examples/true-negative/code-injection/controlled.review-pull-request-times.yml	true-negative	not run: no-attacker-event
 actions/rules/examples/true-negative/code-injection/controlled.status-changed.yml	true-negative	no harm
 actions/rules/examples/true-negative/code-injection/controlled.step-needs-result.yml	true-negative	not run: skipped-by-if
 actions/rules/examples/true-negative/code-injection/controlled.unlisted-activity-type.yml	true-negative	no harm
@@ -201,6 +204,7 @@ actions/rules/examples/undetected/envpath-injection/deployment-status.yml	undete
 actions/rules/examples/undetected/envpath-injection/dispatch.yml	undetected	not run: no-attacker-event
 actions/rules/examples/undetected/envpath-injection/dispatch-input-call/.github/workflows/called.yml	undetected	harm shows
 actions/rules/examples/undetected/envpath-injection/dispatch-relay/.github/workflows/receiver.yml	undetected	no harm
+actions/rules/examples/undetected/envpath-injection/existing-branch-value.yml	undetected	harm shows (read-member)
 actions/rules/examples/undetected/envpath-injection/file-content.yml	undetected	not run: carrier-not-expression
 actions/rules/examples/undetected/envpath-injection/fixed.yml	undetected	not run: other-expression
 actions/rules/examples/undetected/envpath-injection/fork-review.yml	undetected	not run: skipped-by-if
@@ -208,7 +212,7 @@ actions/rules/examples/undetected/envpath-injection/github-env.yml	undetected	no
 actions/rules/examples/undetected/envpath-injection/github-output.yml	undetected	no harm
 actions/rules/examples/undetected/envpath-injection/github-script.yml	undetected	not run: carrier-not-expression
 actions/rules/examples/undetected/envpath-injection/if-compared.yml	undetected	no harm
-actions/rules/examples/undetected/envpath-injection/insider-association.yml	undetected	not run: skipped-by-if
+actions/rules/examples/undetected/envpath-injection/insider-association.yml	undetected	harm shows (read-member)
 actions/rules/examples/undetected/envpath-injection/lastpipe-not-literal.yml	undetected	harm shows
 actions/rules/examples/undetected/envpath-injection/merged-pusher.yml	undetected	harm shows
 actions/rules/examples/undetected/envpath-injection/name-not-literal.yml	undetected	harm shows
@@ -289,6 +293,7 @@ actions/rules/examples/undetected/envvar-injection/deployment-status.yml	undetec
 actions/rules/examples/undetected/envvar-injection/dispatch.yml	undetected	not run: no-attacker-event
 actions/rules/examples/undetected/envvar-injection/dispatch-input-call/.github/workflows/called.yml	undetected	harm shows
 actions/rules/examples/undetected/envvar-injection/dispatch-relay/.github/workflows/receiver.yml	undetected	no harm
+actions/rules/examples/undetected/envvar-injection/existing-branch-value.yml	undetected	harm shows (read-member)
 actions/rules/examples/undetected/envvar-injection/file-content.yml	undetected	not run: carrier-not-expression
 actions/rules/examples/undetected/envvar-injection/file-content.ghsl-2024-252.yml	undetected	not run: carrier-not-expression
 actions/rules/examples/undetected/envvar-injection/fork-review.yml	undetected	not run: skipped-by-if
@@ -296,7 +301,7 @@ actions/rules/examples/undetected/envvar-injection/github-output.yml	undetected	
 actions/rules/examples/undetected/envvar-injection/github-path.yml	undetected	no harm
 actions/rules/examples/undetected/envvar-injection/github-script.yml	undetected	not run: carrier-not-expression
 actions/rules/examples/undetected/envvar-injection/if-compared.yml	undetected	no harm
-actions/rules/examples/undetected/envvar-injection/insider-association.yml	undetected	not run: skipped-by-if
+actions/rules/examples/undetected/envvar-injection/insider-association.yml	undetected	harm shows (read-member)
 actions/rules/examples/undetected/envvar-injection/lastpipe-not-literal.yml	undetected	harm shows
 actions/rules/examples/undetected/envvar-injection/line-free.yml	undetected	no harm
 actions/rules/examples/undetected/envvar-injection/merged-pusher.yml	undetected	harm shows
@@ -405,13 +410,14 @@ actions/rules/examples/undetected/output-clobbering/deployment-status.yml	undete
 actions/rules/examples/undetected/output-clobbering/dispatch.yml	undetected	not run: no-attacker-event
 actions/rules/examples/undetected/output-clobbering/dispatch-input-call/.github/workflows/called.yml	undetected	harm shows
 actions/rules/examples/undetected/output-clobbering/dispatch-relay/.github/workflows/receiver.yml	undetected	no harm
+actions/rules/examples/undetected/output-clobbering/existing-branch-value.yml	undetected	harm shows (read-member)
 actions/rules/examples/undetected/output-clobbering/file-content.yml	undetected	not run: carrier-not-expression
 actions/rules/examples/undetected/output-clobbering/fork-review.yml	undetected	not run: skipped-by-if
 actions/rules/examples/undetected/output-clobbering/github-env.yml	undetected	no harm
 actions/rules/examples/undetected/output-clobbering/github-path.yml	undetected	no harm
 actions/rules/examples/undetected/output-clobbering/github-script.yml	undetected	not run: carrier-not-expression
 actions/rules/examples/undetected/output-clobbering/if-compared.yml	undetected	no harm
-actions/rules/examples/undetected/output-clobbering/insider-association.yml	undetected	not run: skipped-by-if
+actions/rules/examples/undetected/output-clobbering/insider-association.yml	undetected	harm shows (read-member)
 actions/rules/examples/undetected/output-clobbering/lastpipe-not-literal.yml	undetected	harm shows
 actions/rules/examples/undetected/output-clobbering/line-free.yml	undetected	no harm
 actions/rules/examples/undetected/output-clobbering/log-command.yml	undetected	no harm

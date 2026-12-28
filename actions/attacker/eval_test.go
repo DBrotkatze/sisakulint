@@ -34,13 +34,13 @@ func TestKept(t *testing.T) {
 		e          analysis.EventActivity
 		kept       bool
 	}{
-		{"fork full name: a pull request from a branch of the repository", "github.event.pull_request.head.repo.full_name == github.repository", prt, true},
+		{"fork full name: a pull request from a branch of the repository, which an outsider does not open", "github.event.pull_request.head.repo.full_name == github.repository", prt, false},
 		{"fork flag: null once the fork is deleted", "github.event.pull_request.head.repo.fork == false", prt, true},
 		{"not a fork", "${{ !github.event.pull_request.head.repo.fork }}", prt, true},
 		{"owner's comment on the attacker's issue", "github.event.comment.author_association == 'OWNER'", comment, true},
 		{"members' comment on the attacker's issue", "contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.comment.author_association)", comment, true},
 		{"owner's comment on the owner's issue", "github.event.comment.author_association == 'OWNER' && github.event.issue.author_association == 'OWNER'", comment, false},
-		{"review by the owner of the attacker's pull request", "github.event.review.author_association == 'OWNER'", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), true},
+		{"review by the owner, of a pull request on which the attacker commented", "github.event.review.author_association == 'OWNER'", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), true},
 		{"issue opened by owner", "github.event.issue.author_association == 'OWNER'", issues, false},
 		{"comment's issue by owner", "github.event.issue.author_association == 'OWNER'", comment, true},
 		{"contributor", "github.event.comment.author_association == 'CONTRIBUTOR'", comment, true},
@@ -110,9 +110,13 @@ func TestEventOnly(t *testing.T) {
 	}
 }
 
+// reader is an attacker with the read role in the repository, who is
+// assumed to open a pull request between two branches of the repository.
+var reader = TableOf(analysis.BarrierPasses{}.With(analysis.BarrierAssociationMember, analysis.BarrierAssociationCollaborator).WithRole())
+
 // TestKeptCode: a pull request from a branch of the repository brings the
 // code of those who can write, so a guard by the head's full name keeps
-// the attacker's code out, but not their title.
+// the attacker's code out, but not the title of an attacker with a role.
 func TestKeptCode(t *testing.T) {
 	prt := ev(workflow.EventNamePullRequestTarget, workflow.ActivityTypeSynchronize)
 	for _, c := range []struct {
@@ -124,10 +128,10 @@ func TestKeptCode(t *testing.T) {
 		{"github.event.pull_request.user.login == 'octocat'", false, false},
 	} {
 		w := ifOf(t, "pull_request_target", c.cond)
-		if got := Outsider.Kept(StepIf(nil, nil, w), prt); got != c.kept {
+		if got := reader.Kept(StepIf(nil, nil, w), prt); got != c.kept {
 			t.Errorf("%s: kept %v", c.cond, got)
 		}
-		if got := Outsider.KeptCode(StepIf(nil, nil, w), prt); got != c.code {
+		if got := reader.KeptCode(StepIf(nil, nil, w), prt); got != c.code {
 			t.Errorf("%s: kept for code %v", c.cond, got)
 		}
 	}
@@ -152,7 +156,7 @@ func TestKeptEmpty(t *testing.T) {
 // is not false then: not an activity type someone else triggers, not a
 // comment of the owner; workflow_run's actor is that of the run before
 // it, which may be theirs; a pull request from a branch of the repository
-// is theirs to open, not to push to.
+// is not an outsider's to open.
 func TestKeptActor(t *testing.T) {
 	issues := ev(workflow.EventNameIssues, workflow.ActivityTypeOpened)
 	labeled := ev(workflow.EventNameIssues, workflow.ActivityTypeLabeled)
@@ -173,7 +177,7 @@ func TestKeptActor(t *testing.T) {
 		{"synchronize", "true", prt, true},
 		{"workflow_run: the run before is of the attacker's pull request or comment", "true", wr, true},
 		{"workflow_run, actor owner", "github.actor == 'octocat'", wr, false},
-		{"a branch of the repository: anyone who reads opens the pull request", "github.event.pull_request.head.repo.full_name == github.repository", ev(workflow.EventNamePullRequestTarget, workflow.ActivityTypeOpened), true},
+		{"a branch of the repository: an outsider does not open the pull request", "github.event.pull_request.head.repo.full_name == github.repository", ev(workflow.EventNamePullRequestTarget, workflow.ActivityTypeOpened), false},
 		{"a branch of the repository on synchronize: those who can write push", "github.event.pull_request.head.repo.full_name == github.repository", prt, false},
 		{"dependabot", "github.actor == 'dependabot[bot]'", prt, false},
 	} {
@@ -240,13 +244,79 @@ func TestKeptOthers(t *testing.T) {
 		{"pull_request_target opened: only the author", "true", prt, path("github", "event", "pull_request", "title"), false},
 		{"fork: only the attacker", "true", fork, path("github", "event", "forkee", "full_name"), false},
 		{"env: read as the attacker's", "true", comment, path("env", "X"), true},
-		{"another's review on the attacker's pull request: its title", "true", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), path("github", "event", "pull_request", "title"), true},
+		{"another's review: of no pull request of an outsider", "true", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), path("github", "event", "pull_request", "title"), false},
 		{"another's review on the attacker's pull request: the review is the other's", "true", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), path("github", "event", "review", "body"), false},
 		{"another's review, if the pull request is from a fork", "github.event.pull_request.head.repo.full_name != github.repository", ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted), path("github", "event", "pull_request", "title"), false},
 	} {
 		if got := Outsider.KeptOthers(StepIf(nil, nil, ifOf(t, "issues", c.cond)), c.e, c.p); got != c.kept {
 			t.Errorf("%s: kept %v, want %v", c.name, got, c.kept)
 		}
+	}
+}
+
+// TestExistingBranch: who opens a pull request between two branches that
+// the repository already has: an attacker who holds an account with a role in the
+// repository, not an outsider and not a token. A review that an outsider
+// writes on another's pull request stays theirs, and so does what they
+// wrote there before another's review.
+func TestExistingBranch(t *testing.T) {
+	const own = "github.event.pull_request.head.repo.full_name == github.repository"
+	opened := ev(workflow.EventNamePullRequestTarget, workflow.ActivityTypeOpened)
+	labeled := ev(workflow.EventNamePullRequestTarget, workflow.ActivityTypeLabeled)
+	review := ev(workflow.EventNamePullRequestReview, workflow.ActivityTypeSubmitted)
+	reviewComment := ev(workflow.EventNamePullRequestReviewComment, workflow.ActivityTypeCreated)
+	wr := ev(workflow.EventNameWorkflowRun, workflow.ActivityTypeCompleted)
+	title := path("github", "event", "pull_request", "title")
+	const before = "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository"
+	pullsToken := TableOf(analysis.BarrierPasses{}.With(analysis.BarrierAssociationOwner, analysis.BarrierLabelApproval).Limited(analysis.WrittenPullRequestComment, analysis.WrittenPullRequestReview))
+	issuesToken := TableOf(analysis.BarrierPasses{}.With(analysis.BarrierAssociationOwner).Limited(analysis.WrittenIssue, analysis.WrittenIssueComment))
+	for _, c := range []struct {
+		name                                      string
+		t                                         Table
+		opened, labeled, title, commented, before bool
+	}{
+		{"outsider", Outsider, false, false, false, true, false},
+		{"reader", reader, true, true, true, true, true},
+		{"triage", TableOf(reader.Barriers().With(analysis.BarrierLabelApproval)), true, true, true, true, true},
+		{"a token of pull requests", pullsToken, false, false, false, true, false},
+		{"a token of issues", issuesToken, false, false, false, false, false},
+		{"variables", TableOf(analysis.BarrierPasses{}.With(analysis.BarrierVariableValue).Limited()), false, false, false, false, false},
+		{"secrets", TableOf(analysis.BarrierPasses{}.With(analysis.BarrierSecretValue).Limited()), false, false, false, false, false},
+	} {
+		if got := c.t.Kept(StepIf(nil, nil, ifOf(t, "pull_request_target", own)), opened); got != c.opened {
+			t.Errorf("%s: opened: %v, want %v", c.name, got, c.opened)
+		}
+		if got := c.t.Kept(StepIf(nil, nil, ifOf(t, "pull_request_target", own)), labeled); got != c.labeled {
+			t.Errorf("%s: labeled: %v, want %v", c.name, got, c.labeled)
+		}
+		for _, e := range []analysis.EventActivity{review, reviewComment} {
+			if got := c.t.KeptOthers(StepIf(nil, nil, workflow.Field[workflow.If]{}), e, title); got != c.title {
+				t.Errorf("%s: another's %s, the title: %v, want %v", c.name, e.Name(), got, c.title)
+			}
+			if got := c.t.WritesValue(e, title); got != c.title {
+				t.Errorf("%s: %s: writes the title: %v, want %v", c.name, e.Name(), got, c.title)
+			}
+			if got := c.t.KeptValue(StepIf(nil, nil, workflow.Field[workflow.If]{}), e, title, "x"); got != c.title {
+				t.Errorf("%s: %s: keeps the title: %v, want %v", c.name, e.Name(), got, c.title)
+			}
+			for _, cond := range []string{"true", "github.event.pull_request.user.login == 'octocat'", "github.event.pull_request.head.repo.full_name == github.repository"} {
+				if got := c.t.KeptOthers(StepIf(nil, nil, ifOf(t, "pull_request_review", cond)), e, nil); got != c.commented {
+					t.Errorf("%s: another's %s after a comment of theirs, if %s: %v, want %v", c.name, e.Name(), cond, got, c.commented)
+				}
+			}
+		}
+		if got := c.t.KeptExistingBranch(StepIf(nil, nil, ifOf(t, "workflow_run", before)), wr); got != c.before {
+			t.Errorf("%s: before workflow_run: %v, want %v", c.name, got, c.before)
+		}
+	}
+	if reader.KeptOthers(StepIf(nil, nil, ifOf(t, "pull_request_review", "github.event.pull_request.user.login == 'octocat'")), review, title) {
+		t.Error("the title of the owner's pull request is a reader's")
+	}
+	if !Outsider.WritesValue(review, path("github", "event", "review", "body")) || !Outsider.WritesValue(opened, title) {
+		t.Error("an outsider writes neither the body of a review nor the title of their pull request")
+	}
+	if !Outsider.KeptActor(StepIf(nil, nil, workflow.Field[workflow.If]{}), review) {
+		t.Error("an outsider's review of another's pull request is not kept")
 	}
 }
 
@@ -266,7 +336,7 @@ func TestKeptExistingBranch(t *testing.T) {
 	} {
 		w, _ := workflow.Parse(cst.ParseMode([]byte("on: workflow_run\njobs:\n  j:\n    if: "+strconv.Quote(c.cond)+"\n    runs-on: ubuntu-latest\n    steps: [{run: ls}]\n"), cst.ModeGitHub))
 		j := w.Jobs.Value.Entries[0].Value.Value
-		if got := Outsider.KeptExistingBranch(JobIfs(w, &j)[0], c.e); got != c.want {
+		if got := reader.KeptExistingBranch(JobIfs(w, &j)[0], c.e); got != c.want {
 			t.Errorf("%s on %s: %v, want %v", c.cond, c.e.Name(), got, c.want)
 		}
 	}

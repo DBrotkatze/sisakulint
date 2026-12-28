@@ -273,6 +273,7 @@ var requestForgeryMeta = lint.Meta{
 		comparedLimit,
 		newActivityTypeLimit,
 		insiderAssociationLimit,
+		existingBranchValueLimit,
 	}),
 	FalsePositiveForms: withCallee([]lint.FalsePositiveForm{
 		forkFlagReview(kindRequestForgeryActionInput),

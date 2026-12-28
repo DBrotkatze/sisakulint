@@ -20,23 +20,27 @@ const (
 	// of the repository.
 	RunOwn RunKind = iota + 1
 	// RunBaseBranch is pull_request_target of the attacker's pull request
-	// from a branch of the repository, which anyone who reads it may open:
-	// its head is no fork, and its code is of those who can write.
+	// from a branch of the repository, which only an attacker with a role in
+	// the repository is taken to open (opensExistingBranch): its head is no
+	// fork, and its code is of those who can write.
 	RunBaseBranch
 	// RunDependabot is the run of Dependabot's push to the attacker's pull
 	// request from their fork.
 	RunDependabot
 	// RunOthersComment is a run of a comment or a review someone else
 	// writes on the attacker's issue, pull request or discussion: one who
-	// can write, too. Its comment is not the attacker's; what it is on is
-	// Of a review, the pull request is one the
-	// attacker opened from a branch of the repository.
+	// can write, too. Its comment is not the attacker's; what it is on is.
+	// Of a review, the pull request is one from a branch of the repository
+	// on which the attacker wrote a review or a comment before: another's,
+	// or, for an attacker with a role in the repository, their own
+	// (WritesValue).
 	RunOthersComment
 	// RunAfterForkPullRequest is workflow_run after a run of pull_request
 	// of the attacker's pull request from their fork: its head repository
 	// is the fork. RunOwn of workflow_run is after a run of any other event
 	// of beforeRunEvents, whose head repository may be the repository. A
-	// pull request that the attacker opens between two branches the
+	// pull request that an attacker with a role in the repository
+	// (opensExistingBranch) opens between two branches the
 	// repository already has is no run of the table: its head and its code
 	// are of those who can write (the undetected form
 	// existing-branch-workflow-run of dangerous-triggers).
@@ -140,7 +144,7 @@ func beforeRunRows(k RunKind) []row {
 // activity types only its author triggers, whose actor is the attacker.
 type object struct {
 	rows     []row
-	on       []row                   // the rows of what the comment or review is on, the attacker's in RunOthersComment
+	on       []row                   // the rows of what the comment or review is on, the attacker's in RunOthersComment (of a review, only when it is theirs: onRows)
 	actors   []workflow.ActivityType // only the author triggers them
 	acts     []workflow.ActivityType // the attacker may trigger them themselves
 	anyActor bool                    // an event without activity types only the attacker triggers (fork, gollum)
@@ -216,13 +220,42 @@ func Runs(e analysis.EventActivity) []RunKind {
 	return []RunKind{RunOwn, RunBaseBranch}
 }
 
+// onRows are the rows of what the comment or the review of e is on, in
+// RunOthersComment. The pull request of a review may be another's, whose
+// author is not known; own is that it is the attacker's.
+func onRows(e analysis.EventActivity, own bool) []row {
+	if o := objects[e.Name()]; own || !o.branchHead {
+		return o.on
+	}
+	return baseHeadRows
+}
+
+// ofReviewed is whether path is the pull request of a review or of a
+// comment on the diff, or a field of it.
+func ofReviewed(e analysis.EventActivity, path []expr.PathElem) bool {
+	if !objects[e.Name()].branchHead || len(path) < 3 {
+		return false
+	}
+	return expr.EqualName(path[0].Name, "github") && expr.EqualName(path[1].Name, "event") && expr.EqualName(path[2].Name, "pull_request")
+}
+
+// WritesValue is whether the value of path may be the attacker's in a run
+// of e: not the pull request of a review (its title, its body, its author)
+// for an attacker who opens none from a branch of the repository
+// (opensExistingBranch). Their pull request from a fork gives them nothing
+// more, as they can change the workflow of its run; the undetected form
+// fork-review of the rules has it.
+func (t Table) WritesValue(e analysis.EventActivity, path []expr.PathElem) bool {
+	return !ofReviewed(e, path) || t.opensExistingBranch()
+}
+
 // rowsOf are the rows of the run k of e, besides event_name and action.
 // actor puts the attacker as the actor whatever the activity type: the
 // run as the attacker would trigger it.
 func (t Table) rowsOf(e analysis.EventActivity, k RunKind, actor bool) []row {
 	o := objects[e.Name()]
 	if k == RunOthersComment {
-		return t.added(e, k, slices.Concat(repositoryRows, o.on)) // the comment and the actor are someone else's
+		return t.added(e, k, slices.Concat(repositoryRows, onRows(e, false))) // the comment and the actor are someone else's
 	}
 	var out []row
 	if k == RunDependabot {
@@ -329,8 +362,8 @@ func needs(e analysis.EventActivity, k RunKind) (objects []analysis.WrittenObjec
 	case workflow.EventNameDiscussion, workflow.EventNameDiscussionComment:
 		return []analysis.WrittenObject{analysis.WrittenDiscussion}, false
 	case workflow.EventNamePullRequestReview, workflow.EventNamePullRequestReviewComment:
-		if others {
-			return []analysis.WrittenObject{analysis.WrittenPullRequest}, false
+		if others { // what the attacker wrote on the pull request before, or the pull request
+			return []analysis.WrittenObject{analysis.WrittenPullRequestReview, analysis.WrittenPullRequestComment, analysis.WrittenPullRequest}, false
 		}
 		return []analysis.WrittenObject{analysis.WrittenPullRequestReview}, false
 	case workflow.EventNamePullRequestTarget:
@@ -357,12 +390,26 @@ func (t Table) authors(e analysis.EventActivity, k RunKind) bool {
 // label to a pull request they open from a fork with an account of their
 // own, which their credential does not write (labeled, unlabeled).
 func (t Table) writes(e analysis.EventActivity, k RunKind) bool {
+	if k == RunBaseBranch && !t.opensExistingBranch() {
+		return false
+	}
 	if t.authors(e, k) {
 		return true
 	}
 	return e.Name() == workflow.EventNamePullRequestTarget && t.barriers.Passes(analysis.BarrierLabelApproval) &&
 		(e.ActivityType() == workflow.ActivityTypeLabeled || e.ActivityType() == workflow.ActivityTypeUnlabeled)
 }
+
+// opensExistingBranch is whether the attacker of t is taken to open a pull
+// request from a branch that the repository already has: an attacker who
+// holds an account with a role in the repository. That such an account can
+// is assumed, not seen, so that no run of theirs is missed. On 2026-12-28
+// the web interface of GitHub refused an account with no role in a public
+// repository (Pull request creation failed. Validation failed: must be a
+// collaborator), and let the same account open a pull request from a fork;
+// the API and a private repository were not tried. No token is taken to
+// open one (the rows of boundary).
+func (t Table) opensExistingBranch() bool { return t.barriers.HoldsRole() }
 
 // runs are the runs of e that the attacker of t starts: Runs, of what they
 // write.

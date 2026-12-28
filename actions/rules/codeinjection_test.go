@@ -20,6 +20,14 @@ func injection(t *testing.T, files map[string]string) (lint.Report, lint.Inputs)
 	return rep, in
 }
 
+// injectionByReader is injection with an attacker who holds the read role,
+// who is taken to open a pull request from a branch of the repository.
+func injectionByReader(t *testing.T, files map[string]string) (lint.Report, lint.Inputs) {
+	t.Helper()
+	_, in, reg := checkRules(t, []lint.Rule{CodeInjection}, files, nil)
+	return lint.RunWithBarriers(context.Background(), in, reg, &refs{}, BarriersOf([]lint.AddedAttacker{lint.AddedAttackerReadMember})), in
+}
+
 func wfFile(src string) map[string]string { return map[string]string{".github/workflows/w.yml": src} }
 
 func TestInjectionDetection(t *testing.T) {
@@ -78,7 +86,25 @@ jobs:
 	}
 }
 
-// TestInjectionReviewPullRequestCounts: on a review, the rule reports
+// TestInjectionReviewPullRequestOutsider: on a review, the title and the
+// body of the pull request are not of an attacker with no role in the
+// repository; the review and the comment they write are.
+func TestInjectionReviewPullRequestOutsider(t *testing.T) {
+	for event, body := range map[string]string{"pull_request_review": "github.event.review.body", "pull_request_review_comment": "github.event.comment.body"} {
+		src := wfFile("on: " + event + "\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          echo \"${{ github.event.pull_request.title }}\"\n          echo \"${{ github.event.pull_request.body }}\"\n          echo \"${{ " + body + " }}\"\n")
+		rep, in := injection(t, src)
+		if got, want := at(t, rep, in), []string{".github/workflows/w.yml " + body}; !slices.Equal(got, want) {
+			t.Errorf("%s: findings at %q, want %q", event, got, want)
+		}
+		rep, in = injectionByReader(t, src)
+		if got := at(t, rep, in); len(got) != 3 {
+			t.Errorf("%s: a reader: findings at %q, want 3", event, got)
+		}
+	}
+}
+
+// TestInjectionReviewPullRequestCounts: on a review, with an attacker who
+// holds the read role, the rule reports
 // nothing on the bools and the integers of the pull request (merged,
 // rebaseable, maintainer_can_modify, commits, additions, deletions,
 // changed_files: boolean, boolean or null, and integer in the schemas
@@ -94,7 +120,7 @@ func TestInjectionReviewPullRequestCounts(t *testing.T) {
 		lines = append(lines, "          echo \"${{ github.event.pull_request."+f+" }}\"", "          echo \"${{ github.event['pull_request']['"+f+"'] }}\"")
 	}
 	for _, event := range []string{"pull_request_review", "pull_request_review_comment"} {
-		rep, in := injection(t, wfFile(`on: `+event+`
+		rep, in := injectionByReader(t, wfFile(`on: `+event+`
 permissions: {}
 jobs:
   notice:
@@ -152,7 +178,7 @@ func TestInjectionReviewPullRequestTimes(t *testing.T) {
 			".github/workflows/w.yml github.event.pull_request.title",
 		}},
 	} {
-		rep, in := injection(t, wfFile(`on:
+		rep, in := injectionByReader(t, wfFile(`on:
   `+c.on+`
 permissions: {}
 jobs:

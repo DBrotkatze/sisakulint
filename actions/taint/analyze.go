@@ -457,7 +457,7 @@ func (c scope) classify(path []expr.PathElem, env int, form writtenForm) ExprRef
 			var w writing
 			titleOnly := !slices.Contains(c.events, e)
 			for _, at := range writtenPaths(e, path, form) {
-				if (!titleOnly || holdsTitle(at.path)) && !c.narrowedOn(e, at.path) {
+				if (!titleOnly || holdsTitle(at.path)) && c.callers.Table().WritesValue(e, at.path) && !c.narrowedOn(e, at.path) {
 					w = w.or(writingOf(e, at.path, at.text))
 				}
 			}

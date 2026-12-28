@@ -212,9 +212,9 @@ var (
 // search of runs takes the attacker's on any event of the job, so the
 // actor takes them all. The attacker starts the privileged events, gollum
 // where anyone may edit the wiki, watch by a star, and pull_request by a
-// pull request between two branches of the repository (taken for now, as
-// for the review events; owner's answer of 2026-11-06); others start the
-// rest.
+// pull request from a fork, or, with a role in the repository, by one
+// between two branches of the repository (assumed, not seen); others start
+// the rest.
 func downloadStarters() map[workflow.EventName]lint.RunStarter {
 	byAttacker := append(job.Privileged(), workflow.EventNameGollum, workflow.EventNameWatch, workflow.EventNamePullRequest)
 	all := ir.SearchEvents()
