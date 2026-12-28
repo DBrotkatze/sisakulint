@@ -158,14 +158,18 @@ func (r *reader) output(e *entry, p pos) Field[Output] {
 
 // DispatchChoices are the values the input name may have in a run of a
 // workflow whose on is o: the options of the input name of
-// workflow_dispatch, of the type choice, each written out, and the empty
-// string when another event runs the workflow too, where the input is
-// empty. GitHub refuses a dispatch whose value of a choice input is not
-// one of the options, with 422 (observed on 2026-12-01 with gh workflow
-// run and with the REST API, also for a default that is not one of the
-// options). ok is false when the input is not such an input, or when
-// workflow_call declares an input of the name or inputs not known: the
-// caller gives that input any value.
+// workflow_dispatch, of the type choice, each written out, or true and
+// false of the type boolean, and the empty string when another event runs
+// the workflow too, where the input is empty. GitHub refuses a dispatch
+// whose value of a choice input is not one of the options, with 422
+// (observed on 2026-12-01 with gh workflow run and with the REST API, also
+// for a default that is not one of the options), and one whose value of a
+// boolean input is not true or false (observed on 2026-12-28 with the REST
+// API, also for a default; the empty string gives the default). GitHub does
+// not check the value of a number input: the run gets $(id) as written
+// (observed on 2026-12-28 with the REST API). ok is false when the input is
+// not of the type choice or boolean, or when workflow_call declares an input
+// of the name or inputs not known: the caller gives that input any value.
 func (o On) DispatchChoices(name string) ([]string, bool) {
 	e, ok := o.Event(EventNameWorkflowDispatch)
 	if !ok || name == "" || e.Inputs.Status != Present {
@@ -187,19 +191,26 @@ func (o On) DispatchChoices(name string) ([]string, bool) {
 		return nil, false
 	}
 	t := in.Value.Value.Type
-	if t.Status != Present || hasExprPart(t.Value) || t.Value.AsString() != "choice" {
-		return nil, false
-	}
-	opts := in.Value.Value.Options
-	if opts.Status != Present || len(opts.Value.Items) == 0 {
+	if t.Status != Present || hasExprPart(t.Value) {
 		return nil, false
 	}
 	var out []string
-	for _, x := range opts.Value.Items {
-		if hasExprPart(x) {
+	switch t.Value.AsString() {
+	case "boolean":
+		out = []string{"true", "false"}
+	case "choice":
+		opts := in.Value.Value.Options
+		if opts.Status != Present || len(opts.Value.Items) == 0 {
 			return nil, false
 		}
-		out = append(out, x.AsString())
+		for _, x := range opts.Value.Items {
+			if hasExprPart(x) {
+				return nil, false
+			}
+			out = append(out, x.AsString())
+		}
+	default:
+		return nil, false
 	}
 	if len(o.Events) > 1 {
 		out = append(out, "")

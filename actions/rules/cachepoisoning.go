@@ -445,13 +445,13 @@ var cachePoisoningMeta = lint.Meta{
 var reviewCacheLimit = lint.UndetectedForm{ID: lint.MustUndetectedFormID("review-event"), Text: "a job with cache-mode write or write-only that runs on pull_request_review or pull_request_review_comment: the rule reads the caches of a run of a review as saved to the merge ref of the pull request (refs/pull/<n>/merge), not to the scope of the default branch, as GitHub's documentation says of the caches of a run on a pull request; the authors of the linter saw no run of a review save a cache, and did not see whether a later run of the pull request, which has the secrets of the repository, restores such a cache", Disposition: lint.Todo(lint.NeedSameFile, lint.NeedFact)}
 
 // cacheValueGaps are valueGaps, but input-dispatch of cache-poisoning has
-// the places of a checkout too, whose ref an input of the type choice still
-// chooses: an option names a ref, whose code the rule does not read.
+// the places of a checkout too, whose ref an input of the type choice or
+// boolean still chooses: the value names a ref, whose code the rule does not read.
 func cacheValueGaps() []lint.InconclusiveKind {
 	out := slices.Clone(valueGaps)
 	for i := range out {
 		if out[i].ID == inputDispatch {
-			out[i].Text = "an input of workflow_dispatch (inputs, github.event.inputs): " + dispatcherChooses + ". In the key or the path of a cache, an input of the type choice gives no such place when each option is written out of ASCII letters, digits and -_.,:/@+= alone and workflow_call declares no input of the same name: " + choiceRefused + ". In the ref or the repository of a checkout, an input of the type choice gives the place still: an option names a ref, and the rule does not read the code of the ref"
+			out[i].Text = "an input of workflow_dispatch (inputs, github.event.inputs): " + dispatcherChooses + ". In the key or the path of a cache, when workflow_call declares no input of the same name, an input of the type boolean gives no such place, and neither does an input of the type choice whose options are each written out of ASCII letters, digits and -_.,:/@+= alone: " + choiceRefused + ". In the ref or the repository of a checkout, an input of the type choice or boolean gives the place still: the value names a ref, and the rule does not read the code of the ref"
 		}
 	}
 	return out

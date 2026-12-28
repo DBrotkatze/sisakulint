@@ -32,8 +32,8 @@
 //	             runs-on (RunnerLabel.With), and the labels a whole ${{ }}
 //	             gives for each of its values LiteralValues reads
 //	literal.go   the values a whole ${{ }} that reads only matrix.<key> and
-//	             its properties gives, or the options of a choice input of
-//	             workflow_dispatch it reads (LiteralValues, InputName,
+//	             its properties gives, or the options of a choice input, or
+//	             true and false of a boolean input, of workflow_dispatch it reads (LiteralValues, InputName,
 //	             workflow.MatrixValues, workflow.On.DispatchChoices)
 //	hosted.go    whether a job runs on a runner GitHub hosts (Hosted,
 //	             HostedSudo), and the names of its services and labels

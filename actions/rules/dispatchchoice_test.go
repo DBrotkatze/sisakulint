@@ -10,16 +10,20 @@ import (
 
 // TestDispatchChoiceExamples: in the examples input-dispatch.choice, the
 // input of the type choice gives no place of input-dispatch, and the input
-// of the type string gives one.
+// of the type string gives one; in input-dispatch.boolean, the input of the
+// type boolean gives none, and the input of the type number, whose value
+// GitHub does not check, gives one.
 func TestDispatchChoiceExamples(t *testing.T) {
 	for _, c := range []struct {
-		rule  lint.RuleID
-		lines []int // the lines of the places of input-dispatch
+		rule    lint.RuleID
+		example string
+		lines   []int // the lines of the places of input-dispatch
 	}{
-		{CodeInjectionID, []int{24}},
-		{SelfHostedRunnerID, []int{33}},
+		{CodeInjectionID, "choice", []int{24}},
+		{CodeInjectionID, "boolean", []int{27}},
+		{SelfHostedRunnerID, "choice", []int{33}},
 	} {
-		b, err := examples.ReadFile("examples/inconclusive/" + c.rule.String() + "/input-dispatch.choice.yml")
+		b, err := examples.ReadFile("examples/inconclusive/" + c.rule.String() + "/input-dispatch." + c.example + ".yml")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -32,7 +36,7 @@ func TestDispatchChoiceExamples(t *testing.T) {
 			}
 		}
 		if !slices.Equal(got, c.lines) {
-			t.Errorf("%s: places on lines %v, want %v", c.rule, got, c.lines)
+			t.Errorf("%s %s: places on lines %v, want %v", c.rule, c.example, got, c.lines)
 		}
 	}
 }

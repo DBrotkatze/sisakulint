@@ -398,6 +398,30 @@ func TestLiteralValues(t *testing.T) {
 			t.Errorf("choice %s: %s %v", c.name, strings.Join(got, ","), ok)
 		}
 	}
+	// A boolean input gives true and false: GitHub refuses a dispatch with
+	// another value with HTTP 422, and does not check the value of a number
+	// input (observed on 2026-12-28 with the REST API).
+	for _, c := range []struct {
+		name, on, value, want string
+		ok                    bool
+	}{
+		{"inputs", "", "${{ inputs.flag }}", `"true","false"`, true},
+		{"event inputs", "", "${{ github.event.inputs.flag }}", `"true","false"`, true},
+		{"another event", "  push:\n", "${{ inputs.flag }}", `"true","false",""`, true},
+		{"call declares", "  workflow_call:\n    inputs:\n      flag: {type: boolean}\n", "${{ inputs.flag }}", "", false},
+		{"number", "", "${{ inputs.num }}", "", false},
+	} {
+		w := parse(t, "on:\n  workflow_dispatch:\n    inputs:\n      flag: {type: boolean}\n      num: {type: number}\n"+c.on+"jobs:\n  a:\n    runs-on: x\n    container: "+c.value+"\n    steps:\n      - run: echo\n")
+		j := w.Jobs.Value.Entries[0].Value.Value
+		vals, ok := LiteralValues(w, j, j.Container.Value.Image.Value)
+		var got []string
+		for _, v := range vals {
+			got = append(got, literalText(v))
+		}
+		if ok != c.ok || ok && strings.Join(got, ",") != c.want {
+			t.Errorf("boolean %s: %s %v", c.name, strings.Join(got, ","), ok)
+		}
+	}
 	// an option with a ${{ }} is not written out
 	w := parse(t, "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [a, '${{ x }}']\njobs:\n  a:\n    runs-on: x\n    container: ${{ inputs.kind }}\n    steps:\n      - run: echo\n")
 	j := w.Jobs.Value.Entries[0].Value.Value

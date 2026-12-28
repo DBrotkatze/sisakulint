@@ -273,17 +273,18 @@ var inputDispatch = inconclusiveKind(analysis.InconclusiveRefInputDispatch)
 // the texts of the kind in the rules that have it.
 const dispatcherChooses = "whoever dispatches the workflow chooses the value of the input. A credential whose only write access is to the permission Actions can dispatch the workflow, and the credential premise keeps the holder of such a credential as a possible attacker; the linter does not know whether such a credential exists or who holds it. The rule reports the value in a job with an environment that has required reviewers too, where a required reviewer of the environment can stop the run"
 
-// choiceRefused is why an input of the type choice has only its options:
-// the observation of the refusal.
-const choiceRefused = "GitHub refuses a dispatch whose value of an input of the type choice is not one of the options of the input (HTTP 422, observed on 2026-12-01 with gh workflow run and with the REST API, also for a default that is not one of the options), and the input is empty on a run of another event"
+// choiceRefused is why an input of the type choice has only its options, and
+// an input of the type boolean only true and false: the observations of the
+// refusals.
+const choiceRefused = "GitHub refuses a dispatch whose value of an input of the type choice is not one of the options of the input (HTTP 422, observed on 2026-12-01 with gh workflow run and with the REST API, also for a default that is not one of the options) or whose value of an input of the type boolean is not true or false (HTTP 422, observed on 2026-12-28 with the REST API, also for a default), and the input is empty on a run of another event. GitHub does not check the value of an input of the type number, which gives the place still (a run got $(id) as written, observed on 2026-12-28 with the REST API)"
 
 // choiceSafe is the exception of input-dispatch for a rule that reads the
 // value of an input through the taint of the value.
-const choiceSafe = ". An input of the type choice gives no such place when each option is written out of ASCII letters, digits and -_.,:/@+= alone and workflow_call declares no input of the same name: " + choiceRefused
+const choiceSafe = ". When workflow_call declares no input of the same name, an input of the type boolean gives no such place, and neither does an input of the type choice whose options are each written out of ASCII letters, digits and -_.,:/@+= alone: " + choiceRefused
 
 // choiceRead is the exception of input-dispatch for a rule that reads the
 // values of an input written out (job.LiteralValues).
-const choiceRead = ". An input of the type choice, a whole ${{ }}, gives no such place when each option is written out and workflow_call declares no input of the same name: the rule reads each option, as " + choiceRefused
+const choiceRead = ". When workflow_call declares no input of the same name, an input of the type boolean, or of the type choice whose options are each written out, gives no such place as a whole ${{ }}: the rule reads true and false, or each option, as " + choiceRefused
 
 // valueGaps are the inconclusive kinds of a value a rule reads:
 // what an attacker may control of it is not analyzed.

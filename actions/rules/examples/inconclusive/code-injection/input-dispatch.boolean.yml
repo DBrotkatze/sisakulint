@@ -1,0 +1,27 @@
+# situation: the workflow runs on workflow_dispatch with the input count, of
+#   the type number, and the input verbose, of the type boolean, and a step
+#   writes inputs.verbose and inputs.count into its run script by ${{ }}.
+# reason: whoever dispatches the workflow chooses the value of count, and
+#   the workflow does not tell who that is, so whether an attacker controls
+#   it is not known. GitHub does not check that the value of an input of the
+#   type number is a number. The value of verbose is true or false, since
+#   GitHub refuses a dispatch with another value, so inputs.verbose gives no
+#   place.
+# attack-value: inputs.count = "\"; echo PWNED; echo \""
+# attack-run-behavior: when the one who dispatches the workflow gives the
+#   value as count, the script becomes echo "true "; echo PWNED; echo "",
+#   and bash runs echo PWNED as a command.
+on:
+  workflow_dispatch:
+    inputs:
+      verbose:
+        type: boolean
+        default: false
+      count:
+        type: number
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      # GitHub checks the value of verbose, and not the value of count.
+      - run: echo "${{ inputs.verbose }} ${{ inputs.count }}"

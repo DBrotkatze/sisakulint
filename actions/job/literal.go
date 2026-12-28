@@ -7,8 +7,8 @@ import (
 
 // LiteralValues are the values s, a whole ${{ }} of j, a job of w, gives:
 // of an input of workflow_dispatch of the type choice (inputs.<name>,
-// github.event.inputs.<name>), its options (workflow.On.DispatchChoices),
-// and otherwise workflow.MatrixValues of its expression.
+// github.event.inputs.<name>), its options, of the type boolean, true and
+// false (workflow.On.DispatchChoices), and otherwise workflow.MatrixValues of its expression.
 func LiteralValues(w *workflow.Workflow, j workflow.Job, s workflow.String) (values []expr.Value, ok bool) {
 	if !s.IsExpr() {
 		return nil, false

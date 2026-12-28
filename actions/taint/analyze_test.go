@@ -851,7 +851,9 @@ jobs:
 // TestRefDispatchChoice: an input of workflow_dispatch of the type choice
 // whose options are each of letters, digits and -_.,:/@+= alone is no gap,
 // in its three spellings; an input of the type string, an option with
-// another character, and an input workflow_call declares too stay gaps.
+// another character, and an input workflow_call declares too stay gaps. An
+// input of the type boolean is no gap, and one of the type number is, as
+// GitHub does not check its value (observed on 2026-12-28 with the REST API).
 func TestRefDispatchChoice(t *testing.T) {
 	for _, c := range []struct {
 		name, on string
@@ -870,6 +872,16 @@ func TestRefDispatchChoice(t *testing.T) {
 		}
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: gaps %v, want %v", c.name, got, c.want)
+		}
+		src = "on:\n  workflow_dispatch:\n    inputs:\n      kind: {type: boolean, default: false}\n      num: {type: number}\n" + c.on +
+			"jobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ inputs.kind }} ${{ github.event.inputs.kind }} ${{ inputs['kind'] }} ${{ inputs.num }} ${{ github.event.inputs.num }}\n"
+		w, _ = workflow.Parse(cst.ParseMode([]byte(src), cst.ModeGitHub))
+		got = nil
+		for _, r := range Analyze(w, nil).Sinks[0].Refs {
+			got = append(got, r.Verdict == analysis.Inconclusive)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("boolean and number, %s: gaps %v, want %v", c.name, got, c.want)
 		}
 	}
 }
