@@ -296,20 +296,25 @@ func TestAccountObservationBases(t *testing.T) {
 	}
 }
 
-// TestWikiEditorReadersUnverified: one of the role read or triage could not
-// edit a wiki with Restrict editing to collaborators only on, and was not
-// seen at a wiki turned off; repo.wiki-open cannot tell the two cases
-// apart, so the row keeps the worst case, writable, as unverified.
-func TestWikiEditorReadersUnverified(t *testing.T) {
+// TestWikiEditorReaders: one of the role read or triage can edit the wiki of
+// a public repository only where anyone with an account may (repo.wiki-open):
+// they could edit neither a wiki turned off nor one with Restrict editing to
+// collaborators only on. Without an answer, it is not known.
+func TestWikiEditorReaders(t *testing.T) {
 	for _, r := range []Role{RoleRead, RoleTriage} {
-		for _, by := range []map[facts.Kind]bool{
-			{facts.KindRepoPublic: true, facts.KindRepoWikiOpen: true},
-			{facts.KindRepoPublic: true, facts.KindRepoWikiOpen: false},
-			{facts.KindRepoPublic: true},
+		for _, c := range []struct {
+			by    map[facts.Kind]bool
+			want  expr.Truth
+			basis Basis
+		}{
+			{map[facts.Kind]bool{facts.KindRepoPublic: true, facts.KindRepoWikiOpen: true}, expr.TruthTrue, BasisObserved},
+			{map[facts.Kind]bool{facts.KindRepoPublic: true, facts.KindRepoWikiOpen: false}, expr.TruthFalse, BasisObserved},
+			{map[facts.Kind]bool{facts.KindRepoPublic: true}, expr.TruthUnknown, BasisObserved},
+			{map[facts.Kind]bool{facts.KindRepoPublic: false}, expr.TruthFalse, BasisDocumented},
+			{map[facts.Kind]bool{}, expr.TruthUnknown, BasisDocumented},
 		} {
-			w, b := ChannelWritable(lint.AttackerWikiEditor, r, answers(by))
-			if w != expr.TruthTrue || b != BasisUnverified {
-				t.Errorf("wiki-editor %s, %v: %v %s, want true unverified", r, by, w, b)
+			if w, b := ChannelWritable(lint.AttackerWikiEditor, r, answers(c.by)); w != c.want || b != c.basis {
+				t.Errorf("wiki-editor %s, %v: %v %s, want %v %s", r, c.by, w, b, c.want, c.basis)
 			}
 		}
 	}
