@@ -1,0 +1,20 @@
+# situation: on pull_request_target, the head of the pull request is checked
+#   out, a step clones another repository into other, and a step runs
+#   other/tool.php.
+# reason: other/tool.php is of the repository that the step clones, and no
+#   step runs a file of the pull request.
+# cause: the rule reads every relative path in the directory of the checkout
+#   as a path of the tree, and does not read what git clone makes.
+# attack-value: the file other/tool.php in the pull request's head = "<?php echo 'PWNED';"
+# attack-run-behavior: git clone fails, as the tree has a directory other
+#   that is not empty, so the job stops before php runs.
+on: pull_request_target
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: git clone -q https://example.com/tools.git other
+      - run: php other/tool.php
