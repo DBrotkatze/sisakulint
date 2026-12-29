@@ -36797,7 +36797,7 @@ Another rule declares each of these with the same text: the text is under shared
         steps:
           - run: echo "${{ github.event.comment.body }}"
     ```
-- no-sink: a job in which an attacker can run no code. In a job in which the linter sees no step that may run code of an attacker's, the finding is of the kind dangerous-triggers.token-write-no-sink or dangerous-triggers.secrets-no-sink, of a lower severity. A job with a step that the linter does not read so far (an action of the repository, an action of another owner than GitHub not pinned to a commit SHA, a restored cache, an AI agent, a script of another shell than bash or sh), or with a value of theirs that does no harm where it is, keeps the kind of a job with a flaw
+- no-sink: a job in which an attacker can run no code. In a job in which the linter sees no step that may run code of an attacker's, the finding is of the kind dangerous-triggers.token-write-no-sink or dangerous-triggers.secrets-no-sink, of a lower severity. A job with a step that the linter does not read so far (an action of the repository, an action of another owner than GitHub not pinned to a commit SHA, a restored cache, an AI agent, a script of another shell than bash or sh, a file written in the job that also runs a program), or with a value of theirs that does no harm where it is, keeps the kind of a job with a flaw
   - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - disposition: todo (needs: same-file)
   - example: no-sink.yml (workflow, false-positive)
@@ -76245,7 +76245,7 @@ Another rule declares each of these with the same text: the text is under shared
               ref: refs/pull/${{ github.event.pull_request.number }}/head
           - run: npm ci
     ```
-- dispatch-artifact: a checkout whose ref or repository refers to an input of workflow_dispatch, in a job that has no privilege and that no job with a privilege needs, when another workflow on workflow_run takes an artifact that the job uploads and runs the artifact, or publishes the artifact, with a privilege: the rule reads the jobs that need the job of the checkout, and does not read the other workflows
+- dispatch-artifact: a checkout whose ref or repository refers to an input of workflow_dispatch, in a job that has no privilege and that no job with a privilege needs, when something outside the run takes an artifact that the job uploads and runs, signs or publishes the artifact with a privilege: another workflow (on workflow_run, or started by hand), or a release system outside the repository. The rule reads the jobs that need the job of the checkout, and does not read the other workflows
   - finding kinds: untrusted-checkout.executed, untrusted-checkout.checkout
   - disposition: todo (needs: repo-file)
   - example: .github/workflows/build.yml (workflow, undetected)
@@ -76257,7 +76257,7 @@ Another rule declares each of these with the same text: the text is under shared
     # reason: the one who dispatches build.yml chooses the code that makes dist,
     #   and publish.yml runs the code of dist with the secret.
     # cause: the rule reads the privileges of the job of the checkout and of the
-    #   jobs that need the job, and does not read the workflows on workflow_run.
+    #   jobs that need the job, and does not read what takes the artifact outside the run.
     # attack-value: inputs.ref = "refs/pull/1/head"
     # attack-run-behavior: when the pull request 1 is from a fork whose
     #   package.json has a build script that writes echo PWNED to dist/publish.sh,
