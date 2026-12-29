@@ -409,8 +409,8 @@ jobs:
 // steps.<id>.outputs.<name> of a step of the same job whose script writes
 // the output to $GITHUB_OUTPUT only as literal text, or as literal text and
 // ${{ }} of which no reference is controlled or inconclusive, gives
-// nothing (#736); a ${{ }} an attacker controls, a variable, a line not
-// read, or a step not a script keeps it inconclusive.
+// nothing (#736); a ${{ }} an attacker controls, a variable of another
+// value (fixedvalue_test.go), a line not read, or a step not a script keeps it inconclusive.
 func TestAnalyzeStepOutputsWritten(t *testing.T) {
 	job := func(run string) string {
 		return `on: issues

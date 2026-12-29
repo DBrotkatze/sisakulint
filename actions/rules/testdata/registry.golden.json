@@ -419,7 +419,7 @@
       "ref": "inconclusive-kind/step-output-run",
       "kind": "inconclusive-kind",
       "id": "step-output-run",
-      "text": "the output of a step that runs a script (steps.<id>.outputs), which the script writes to $GITHUB_OUTPUT, unless the script writes the output only as literal text and ${{ }} of which no reference is one that an attacker controls or one that is inconclusive"
+      "text": "the output of a step that runs a script (steps.<id>.outputs), which the script writes to $GITHUB_OUTPUT, unless the script writes the output only as literal text, shell variables to which the script assigns only literal text (on every path to the write, by assignments that the rule follows: not in a case, nor in a script that runs eval, source or trap), and ${{ }} of which no reference is one that an attacker controls or one that is inconclusive"
     },
     {
       "ref": "inconclusive-kind/step-output-local-action",
@@ -443,7 +443,7 @@
       "ref": "inconclusive-kind/job-output",
       "kind": "inconclusive-kind",
       "id": "job-output",
-      "text": "the output of another job of the workflow (needs.<id>.outputs), unless the value of the output in jobs.<id>.outputs is literal text and outputs of steps that run a script, and each of the scripts writes the output of the step only as literal text and ${{ }} of which no reference is one that an attacker controls or one that is inconclusive"
+      "text": "the output of another job of the workflow (needs.<id>.outputs), unless the value of the output in jobs.<id>.outputs is literal text and outputs of steps that run a script, and each of the scripts writes the output of the step only as literal text, shell variables to which the script assigns only literal text (on every path to the write, by assignments that the rule follows: not in a case, nor in a script that runs eval, source or trap), and ${{ }} of which no reference is one that an attacker controls or one that is inconclusive"
     },
     {
       "ref": "inconclusive-kind/job-output-local-call",

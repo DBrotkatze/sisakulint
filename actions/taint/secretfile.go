@@ -24,9 +24,10 @@ type secretFileWrite struct {
 	at      shell.Span // the command that writes it
 	value   string     // literal: the value
 	literal bool       // the value is written in the run, with no variable nor ${{ }}
-	// exprParts, for a value of literal text and ${{ }} alone (no
-	// variable, no command substitution), are the parts of the run that
-	// hold each ${{ }} of the value; nil for another value
+	// fixed: the value is of literal text, ${{ }} and variables that only
+	// literal text of the run reaches (secretFlow.fixedParam) alone;
+	// exprParts are then the parts of the run that hold each ${{ }} of it
+	fixed     bool
 	exprParts []int
 	// unread is a write whose line is not read (name ""): what it writes
 	// to the file, and of which variable, is not known
@@ -156,7 +157,8 @@ type lineSplitter struct {
 	head    strings.Builder // the literal text of the line before what is not literal
 	headEnd bool
 	// exprParts are the parts of the ${{ }} of the line read, and other
-	// whether the line has a piece that is neither literal nor a ${{ }}
+	// whether the line has a piece that is neither literal, a ${{ }}, nor a
+	// variable that only literal text reaches
 	exprParts []int
 	other     bool
 	secrets   []CarriedSecret
@@ -203,7 +205,7 @@ func (r *lineSplitter) piece(o shell.Out) {
 	case shell.OutUnknown:
 		r.secrets = append(r.secrets, r.f.writerSecrets(o)...)
 	}
-	r.other = r.other || o.Kind != shell.OutHole
+	r.other = r.other || o.Kind != shell.OutHole && !(o.Kind == shell.OutParam && r.f.fixedParam(*o.Part))
 	r.headEnd = true
 }
 
@@ -229,7 +231,7 @@ func (r *lineSplitter) endLine() {
 			if !mixed {
 				r.out[len(r.out)-1].value, r.out[len(r.out)-1].literal = strings.TrimPrefix(head, m[0]), true
 			} else if !other {
-				r.out[len(r.out)-1].exprParts = exprParts
+				r.out[len(r.out)-1].fixed, r.out[len(r.out)-1].exprParts = true, exprParts
 			}
 		} else if head != "" || mixed {
 			r.out = append(r.out, secretFileWrite{file: r.file, at: r.at, unread: true})

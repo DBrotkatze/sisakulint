@@ -108,6 +108,8 @@ type secretFlow struct {
 	// values keep what a variable holds at an assignment or in env: a
 	// variable that doubles itself is read once per assignment
 	values map[any][]seg
+	// unfollowedMemo is unfollowed, once read
+	unfollowedMemo *unfollowedNames
 }
 
 // memoEntry is an answer read once, with the cuts its read met, which a
