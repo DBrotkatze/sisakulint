@@ -723,3 +723,46 @@ jobs:
 		}
 	}
 }
+
+// An output that a step of the same job writes through a shell variable to
+// which only literals are assigned gives nothing, as the output written as a
+// literal does; a variable that an env value reaches stays inconclusive.
+func TestCodeInjectionStepOutputLiteralVariable(t *testing.T) {
+	for _, c := range []struct {
+		name, run string
+		want      int
+	}{
+		{"literal", `echo "enabled=true" >> "$GITHUB_OUTPUT"`, 0},
+		{"variable", "FLAG=\"true\"\n          echo \"enabled=${FLAG}\" >> \"$GITHUB_OUTPUT\"", 0},
+		{"switched in an if", "FLAG=\"false\"\n          if [ -n \"${TOKEN_A}\" ]; then FLAG=\"true\"; fi\n          echo \"enabled=${FLAG}\" >> \"$GITHUB_OUTPUT\"", 0},
+		{"env value", "FLAG=\"false\"\n          if [ -n \"${TOKEN_A}\" ]; then FLAG=\"${TOKEN_A}\"; fi\n          echo \"enabled=${FLAG}\" >> \"$GITHUB_OUTPUT\"", 1},
+	} {
+		rep, _ := injection(t, wfFile(`on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: probe
+        shell: bash
+        env:
+          TOKEN_A: ${{ secrets.TOKEN_A }}
+        run: |
+          `+c.run+`
+      - shell: bash
+        run: |
+          if [ "${{ steps.probe.outputs.enabled }}" != "true" ]; then
+            echo "disabled"
+          fi
+`))
+		n := 0
+		for _, f := range rep.FindingsWith(lint.CertaintyConfirmed, lint.CertaintyConditional, lint.CertaintyInconclusive) {
+			if f.Rule == CodeInjectionID {
+				n++
+			}
+		}
+		if n != c.want {
+			t.Errorf("%s: %d findings, want %d", c.name, n, c.want)
+		}
+	}
+}
