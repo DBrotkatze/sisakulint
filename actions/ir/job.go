@@ -11,9 +11,16 @@ import (
 func (x *IR) allJobs() []*Job {
 	x.once(SummaryJob, func() {
 		var out []*Job
+		var sinkless map[string]bool // made when a job needs it
 		g := x.callersOf().Graph()
 		for _, j := range job.AnalyzeIn(x.workflow, x.table(), g, x.name) {
 			o := x.projectJob(j)
+			if len(j.PrivilegedOn) > 0 {
+				if sinkless == nil {
+					sinkless = x.sinklessJobs()
+				}
+				o.sinkless = sinkless[j.Job.ID.AsString()]
+			}
 			for _, r := range j.CalledContextReads {
 				o.calledContextReads = append(o.calledContextReads, calledReadHandle(g, r))
 			}

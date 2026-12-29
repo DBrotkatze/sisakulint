@@ -474,7 +474,9 @@
         {"$ref": "#/$defs/credentials.public"},
         {"$ref": "#/$defs/dangerous-triggers.limited-token-write"},
         {"$ref": "#/$defs/dangerous-triggers.secrets"},
+        {"$ref": "#/$defs/dangerous-triggers.secrets-no-sink"},
         {"$ref": "#/$defs/dangerous-triggers.token-write"},
+        {"$ref": "#/$defs/dangerous-triggers.token-write-no-sink"},
         {"$ref": "#/$defs/dependabot-github-actions.no-update-tool"},
         {"$ref": "#/$defs/dependabot-github-actions.unversioned-sha"},
         {"$ref": "#/$defs/dependency-review-settings.comment-without-permission"},
@@ -920,6 +922,20 @@
       "x-consequence": "a flaw that runs the attacker's code in the job, such as an injection or a checkout of their code, gives them the secrets and what they open past the repository",
       "x-remedy": "move the secrets to a job that the attacker's events do not run, or have a person approve it with an environment that has required reviewers"
     },
+    "dangerous-triggers.secrets-no-sink": {
+      "description": "A job that a privileged event runs and no one approves, which reads secrets, and in which the linter sees no step that may run code that an attacker writes.",
+      "type": "object",
+      "properties": {
+        "kind_id": {"const": "dangerous-triggers.secrets-no-sink"},
+        "privileged_on": {"description": "The privileged events that the job can run on, each event named once.", "type": "array", "items": {"$ref": "#/$defs/event"}},
+        "secrets": {"description": "The names of the secrets that the job reads; for a job that calls a reusable workflow, the names of the secrets that GitHub passes to the runners of the jobs of the called workflow. The single value * when the job, or a job of the reusable workflow that the job calls with secrets: inherit, reads the secrets without naming the secrets, or when the job calls with secrets: inherit a reusable workflow whose contents the linter does not have. For a job that passes secrets one by one to a reusable workflow whose contents the linter does not have, every passed secret.", "type": "array", "items": {"type": "string", "minLength": 1}}
+      },
+      "required": ["kind_id", "privileged_on", "secrets"],
+      "additionalProperties": false,
+      "x-detected": "the job runs on {privileged_on}, which an attacker triggers, with no approval, and reads the secrets {secrets}; no step of the job is seen to run code that the attacker writes",
+      "x-consequence": "a flaw that the linter does not see, or that a later change brings, gives the attacker the secrets and what they open past the repository",
+      "x-remedy": "move the secrets to a job that the attacker's events do not run, or have a person approve it with an environment that has required reviewers"
+    },
     "dangerous-triggers.token-write": {
       "description": "A job that a privileged event runs and no one approves, whose GITHUB_TOKEN may write.",
       "type": "object",
@@ -931,6 +947,19 @@
       "additionalProperties": false,
       "x-detected": "the job runs on {privileged_on}, which an attacker triggers, with no approval and a GITHUB_TOKEN that may write",
       "x-consequence": "a flaw that runs the attacker's code in the job, such as an injection or a checkout of their code, gives them a token that pushes, releases and writes what the job may",
+      "x-remedy": "write permissions on the job with only the scopes it needs, or have a person approve it with an environment that has required reviewers"
+    },
+    "dangerous-triggers.token-write-no-sink": {
+      "description": "A job that a privileged event runs and no one approves, whose GITHUB_TOKEN may write, and in which the linter sees no step that may run code that an attacker writes.",
+      "type": "object",
+      "properties": {
+        "kind_id": {"const": "dangerous-triggers.token-write-no-sink"},
+        "privileged_on": {"description": "The privileged events that the job can run on, each event named once.", "type": "array", "items": {"$ref": "#/$defs/event"}}
+      },
+      "required": ["kind_id", "privileged_on"],
+      "additionalProperties": false,
+      "x-detected": "the job runs on {privileged_on}, which an attacker triggers, with no approval and a GITHUB_TOKEN that may write; no step of the job is seen to run code that the attacker writes",
+      "x-consequence": "a flaw that the linter does not see, or that a later change brings, gives the attacker a token that pushes, releases and writes what the job may",
       "x-remedy": "write permissions on the job with only the scopes it needs, or have a person approve it with an environment that has required reviewers"
     },
     "dependabot-github-actions.no-update-tool": {

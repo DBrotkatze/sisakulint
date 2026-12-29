@@ -146,6 +146,12 @@
       "diagnostics": []
     },
     {
+      "name": ".github/workflows/no-sink.yml",
+      "input_kind": "workflow",
+      "state": "read",
+      "diagnostics": []
+    },
+    {
       "name": ".github/workflows/outputs.yml",
       "input_kind": "workflow",
       "state": "read",
@@ -233,6 +239,7 @@
     ".github/workflows/labeler.yml",
     ".github/workflows/least-privilege.yml",
     ".github/workflows/limited-write.yml",
+    ".github/workflows/no-sink.yml",
     ".github/workflows/outputs.yml",
     ".github/workflows/pwn.yml",
     ".github/workflows/quality.yml",
@@ -8964,7 +8971,7 @@
     },
     {
       "rule": "dangerous-triggers",
-      "severity": "high",
+      "severity": "medium",
       "certainty": "conditional",
       "location": {
         "file": {
@@ -8978,7 +8985,7 @@
         "via": []
       },
       "args": {
-        "kind_id": "dangerous-triggers.secrets",
+        "kind_id": "dangerous-triggers.secrets-no-sink",
         "privileged_on": [
           "pull_request_target"
         ],
@@ -8986,8 +8993,8 @@
           "LABELER_PAT"
         ]
       },
-      "detected": "the job runs on pull_request_target, which an attacker triggers, with no approval, and reads the secrets LABELER_PAT",
-      "consequence": "a flaw that runs the attacker's code in the job, such as an injection or a checkout of their code, gives them the secrets and what they open past the repository",
+      "detected": "the job runs on pull_request_target, which an attacker triggers, with no approval, and reads the secrets LABELER_PAT; no step of the job is seen to run code that the attacker writes",
+      "consequence": "a flaw that the linter does not see, or that a later change brings, gives the attacker the secrets and what they open past the repository",
       "remedy": "move the secrets to a job that the attacker's events do not run, or have a person approve it with an environment that has required reviewers",
       "related": [],
       "evidence": [],
@@ -9190,6 +9197,132 @@
       "span_text": "runs-on: ubuntu-latest\nenvironment: production\nsteps:\n  - run: ./triage",
       "span_lines": "runs-on: ubuntu-latest\nenvironment: production\nsteps:\n  - run: ./triage",
       "fingerprint": "520b00ab372117851b2e1f6e1280a884e06e9f874db5c7a01106e20e6ce83594"
+    },
+    {
+      "rule": "dangerous-triggers",
+      "severity": "medium",
+      "certainty": "conditional",
+      "location": {
+        "file": {
+          "input": ".github/workflows/no-sink.yml"
+        },
+        "start": 31,
+        "end": 166,
+        "line": 4,
+        "column": 5,
+        "exact": true,
+        "via": []
+      },
+      "args": {
+        "kind_id": "dangerous-triggers.secrets-no-sink",
+        "privileged_on": [
+          "issues"
+        ],
+        "secrets": [
+          "NOTIFY_KEY"
+        ]
+      },
+      "detected": "the job runs on issues, which an attacker triggers, with no approval, and reads the secrets NOTIFY_KEY; no step of the job is seen to run code that the attacker writes",
+      "consequence": "a flaw that the linter does not see, or that a later change brings, gives the attacker the secrets and what they open past the repository",
+      "remedy": "move the secrets to a job that the attacker's events do not run, or have a person approve it with an environment that has required reviewers",
+      "related": [],
+      "evidence": [],
+      "call_paths": [],
+      "condition": {
+        "query": {
+          "kind": "repo.environment-protected",
+          "environment": "production"
+        },
+        "eq": false
+      },
+      "key_path": "jobs.notify",
+      "span_text": "runs-on: ubuntu-latest\nenvironment: production\nsteps:\n  - run: ./notify\n    env:\n      K: ${{ secrets.NOTIFY_KEY }}",
+      "span_lines": "runs-on: ubuntu-latest\nenvironment: production\nsteps:\n  - run: ./notify\n    env:\n      K: ${{ secrets.NOTIFY_KEY }}",
+      "fingerprint": "d740a18c5b54a52a470efeb9a3966e0d49e1f8d0dee8ee85958b308b080e4592"
+    },
+    {
+      "rule": "dangerous-triggers",
+      "severity": "medium",
+      "certainty": "conditional",
+      "location": {
+        "file": {
+          "input": ".github/workflows/no-sink.yml"
+        },
+        "start": 31,
+        "end": 166,
+        "line": 4,
+        "column": 5,
+        "exact": true,
+        "via": []
+      },
+      "args": {
+        "kind_id": "dangerous-triggers.token-write-no-sink",
+        "privileged_on": [
+          "issues"
+        ]
+      },
+      "detected": "the job runs on issues, which an attacker triggers, with no approval and a GITHUB_TOKEN that may write; no step of the job is seen to run code that the attacker writes",
+      "consequence": "a flaw that the linter does not see, or that a later change brings, gives the attacker a token that pushes, releases and writes what the job may",
+      "remedy": "write permissions on the job with only the scopes it needs, or have a person approve it with an environment that has required reviewers",
+      "related": [],
+      "evidence": [],
+      "call_paths": [],
+      "condition": {
+        "all": [
+          {
+            "query": {
+              "kind": "repo.environment-protected",
+              "environment": "production"
+            },
+            "eq": false
+          },
+          {
+            "query": {
+              "kind": "repo.default-token-write"
+            },
+            "eq": true
+          }
+        ]
+      },
+      "key_path": "jobs.notify",
+      "span_text": "runs-on: ubuntu-latest\nenvironment: production\nsteps:\n  - run: ./notify\n    env:\n      K: ${{ secrets.NOTIFY_KEY }}",
+      "span_lines": "runs-on: ubuntu-latest\nenvironment: production\nsteps:\n  - run: ./notify\n    env:\n      K: ${{ secrets.NOTIFY_KEY }}",
+      "fingerprint": "f2ff0d29badcafb47f1aa33c1b0dd1fd4343c64d78539012a1ca18e9cec0a21f"
+    },
+    {
+      "rule": "permissions",
+      "severity": "high",
+      "certainty": "conditional",
+      "location": {
+        "file": {
+          "input": ".github/workflows/no-sink.yml"
+        },
+        "start": 31,
+        "end": 166,
+        "line": 4,
+        "column": 5,
+        "exact": true,
+        "via": []
+      },
+      "args": {
+        "kind_id": "permissions.unwritten"
+      },
+      "detected": "neither the job nor the workflow writes permissions: the job's GITHUB_TOKEN has the repository's default, which may write",
+      "consequence": "code of others that the job runs, an action, a reusable workflow or a package a script installs, writes to the repository with the token if its maintainer turns it or loses it to an attacker: pushes, releases, packages",
+      "remedy": "write permissions on the workflow or the job with only the scopes it needs, permissions: {} when it needs none",
+      "related": [],
+      "evidence": [],
+      "call_paths": [],
+      "condition": {
+        "query": {
+          "kind": "repo.default-token-write"
+        },
+        "eq": true
+      },
+      "key_path": "jobs.notify",
+      "span_text": "runs-on: ubuntu-latest\nenvironment: production\nsteps:\n  - run: ./notify\n    env:\n      K: ${{ secrets.NOTIFY_KEY }}",
+      "span_lines": "runs-on: ubuntu-latest\nenvironment: production\nsteps:\n  - run: ./notify\n    env:\n      K: ${{ secrets.NOTIFY_KEY }}",
+      "fingerprint": "6dc5f5c8f79d17174e01a5138a4ee89413d875211acc1440f35e59ff6e3f1bde"
     },
     {
       "rule": "dangerous-triggers",
@@ -19353,6 +19486,31 @@
       "related": [],
       "evidence": [],
       "fingerprint": "710712f019c75c54f70b56699f337913136e72a95ba9fcf0e31d5921f9404452"
+    },
+    {
+      "rule": "missing-timeout-minutes",
+      "certainty": "confirmed",
+      "location": {
+        "file": {
+          "input": ".github/workflows/no-sink.yml"
+        },
+        "start": 19,
+        "end": 25,
+        "line": 3,
+        "column": 3,
+        "exact": true,
+        "via": []
+      },
+      "args": {
+        "kind_id": "missing-timeout-minutes.job",
+        "job": "notify"
+      },
+      "detected": "the job notify has no timeout-minutes",
+      "consequence": "a job that stops making progress runs until GitHub cancels the job after 360 minutes, and the job uses the runner for the whole 360 minutes",
+      "remedy": "write timeout-minutes on the job, a little above the time that the job usually takes",
+      "related": [],
+      "evidence": [],
+      "fingerprint": "c0a5f3d11b9b792992d58e54b8d4d02f39aea363f7c3ff7aab7c3d6c3d276274"
     },
     {
       "rule": "missing-timeout-minutes",

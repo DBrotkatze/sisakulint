@@ -1,0 +1,19 @@
+# situation: on issues, a job whose token may only read prints the issue's
+#   title, which it gets by a variable.
+# reason: the token writes nothing and the job reads no secret, so a flaw in
+#   the job would give the attacker neither.
+# attack: the attacker opens an issue and finds a flaw in the program that
+#   reads the title.
+# attack-run-behavior: opening the issue starts the job a, whose token has
+#   contents: read; the shell prints the title, and code of the attacker's in
+#   the job could write nothing with that token.
+on: issues
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: printf '%s\n' "$TITLE"
+        env:
+          TITLE: ${{ github.event.issue.title }}

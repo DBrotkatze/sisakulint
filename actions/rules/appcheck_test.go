@@ -129,6 +129,8 @@ func TestAppChecksKindsOfRules(t *testing.T) {
 		kindDangerousTriggersSecrets:           fork,
 		kindDangerousTriggersTokenWrite:        fork,
 		kindDangerousTriggersLimitedTokenWrite: fork,
+		kindDangerousTriggersTokenWriteNoSink:  fork,
+		kindDangerousTriggersSecretsNoSink:     fork,
 		kindUntrustedCheckoutExecuted:          fork,
 		kindUntrustedCheckoutCheckout:          fork,
 	}

@@ -5608,6 +5608,93 @@
       }
     },
     {
+      "rule": "dangerous-triggers",
+      "severity": "medium",
+      "certainty": "conditional",
+      "kind_id": "dangerous-triggers.token-write-no-sink",
+      "detected": "the job runs on issues, pull_request_target, which an attacker triggers, with no approval and a GITHUB_TOKEN that may write; no step of the job is seen to run code that the attacker writes",
+      "consequence": "a flaw that the linter does not see, or that a later change brings, gives the attacker a token that pushes, releases and writes what the job may",
+      "remedy": "write permissions on the job with only the scopes it needs, or have a person approve it with an environment that has required reviewers",
+      "fingerprint": "76a30cd080d55dd5c8822970227e414ebd6cf056201cbe4d083c336455ca7d68",
+      "args": {
+        "kind_id": "dangerous-triggers.token-write-no-sink",
+        "privileged_on": [
+          "issues",
+          "pull_request_target"
+        ]
+      },
+      "path": [
+        {
+          "role": "event",
+          "events": [
+            "issues",
+            "pull_request_target"
+          ]
+        },
+        {
+          "role": "finding",
+          "input": ".github/workflows/all-rules.yml",
+          "line": 108,
+          "column": 5,
+          "key_path": "jobs.no-sink",
+          "job": "no-sink",
+          "source": "    runs-on: ubuntu-latest"
+        }
+      ],
+      "related": [],
+      "condition": {
+        "id": 0,
+        "op": "leaf",
+        "text": "{\"query\":{\"kind\":\"repo.environment-protected\",\"environment\":\"production\"},\"eq\":false}",
+        "truth": "unknown"
+      }
+    },
+    {
+      "rule": "dangerous-triggers",
+      "severity": "medium",
+      "certainty": "conditional",
+      "kind_id": "dangerous-triggers.secrets-no-sink",
+      "detected": "the job runs on issues, pull_request_target, which an attacker triggers, with no approval, and reads the secrets NOTIFY_KEY; no step of the job is seen to run code that the attacker writes",
+      "consequence": "a flaw that the linter does not see, or that a later change brings, gives the attacker the secrets and what they open past the repository",
+      "remedy": "move the secrets to a job that the attacker's events do not run, or have a person approve it with an environment that has required reviewers",
+      "fingerprint": "a4a23d2d7fefd4a569702f1e6e51e03b5b73980239790bba189fa8ed64519f52",
+      "args": {
+        "kind_id": "dangerous-triggers.secrets-no-sink",
+        "privileged_on": [
+          "issues",
+          "pull_request_target"
+        ],
+        "secrets": [
+          "NOTIFY_KEY"
+        ]
+      },
+      "path": [
+        {
+          "role": "event",
+          "events": [
+            "issues",
+            "pull_request_target"
+          ]
+        },
+        {
+          "role": "finding",
+          "input": ".github/workflows/all-rules.yml",
+          "line": 108,
+          "column": 5,
+          "key_path": "jobs.no-sink",
+          "job": "no-sink",
+          "source": "    runs-on: ubuntu-latest"
+        }
+      ],
+      "related": [],
+      "condition": {
+        "id": 0,
+        "op": "leaf",
+        "text": "{\"query\":{\"kind\":\"repo.environment-protected\",\"environment\":\"production\"},\"eq\":false}",
+        "truth": "unknown"
+      }
+    },
+    {
       "rule": "code-injection",
       "severity": "critical",
       "certainty": "confirmed",
@@ -5635,7 +5722,7 @@
         {
           "role": "evidence",
           "input": ".github/workflows/all-rules.yml",
-          "line": 111,
+          "line": 122,
           "column": 18,
           "key_path": "jobs.env-variable.steps[0].env.TITLE",
           "job": "env-variable",
@@ -5644,20 +5731,20 @@
           "source": "          TITLE: ${{ github.event.issue.title }}",
           "snippet": [
             {
-              "line": 110,
+              "line": 121,
               "text": "      - env:"
             },
             {
-              "line": 111,
+              "line": 122,
               "text": "          TITLE: ${{ github.event.issue.title }}",
               "at": true
             },
             {
-              "line": 112,
+              "line": 123,
               "text": "          PAGE: ${{ github.event.pages[0].title }}"
             },
             {
-              "line": 113,
+              "line": 124,
               "text": "        run: eval \"echo $TITLE $PAGE\""
             }
           ]
@@ -5665,7 +5752,7 @@
         {
           "role": "finding",
           "input": ".github/workflows/all-rules.yml",
-          "line": 113,
+          "line": 124,
           "column": 25,
           "key_path": "jobs.env-variable.steps[0].run",
           "job": "env-variable",
@@ -5673,19 +5760,19 @@
           "source": "        run: eval \"echo $TITLE $PAGE\"",
           "snippet": [
             {
-              "line": 110,
+              "line": 121,
               "text": "      - env:"
             },
             {
-              "line": 111,
+              "line": 122,
               "text": "          TITLE: ${{ github.event.issue.title }}"
             },
             {
-              "line": 112,
+              "line": 123,
               "text": "          PAGE: ${{ github.event.pages[0].title }}"
             },
             {
-              "line": 113,
+              "line": 124,
               "text": "        run: eval \"echo $TITLE $PAGE\"",
               "at": true
             }
@@ -5713,7 +5800,7 @@
         {
           "role": "evidence",
           "input": ".github/workflows/all-rules.yml",
-          "line": 112,
+          "line": 123,
           "column": 17,
           "key_path": "jobs.env-variable.steps[0].env.PAGE",
           "job": "env-variable",
@@ -5722,20 +5809,20 @@
           "source": "          PAGE: ${{ github.event.pages[0].title }}",
           "snippet": [
             {
-              "line": 110,
+              "line": 121,
               "text": "      - env:"
             },
             {
-              "line": 111,
+              "line": 122,
               "text": "          TITLE: ${{ github.event.issue.title }}"
             },
             {
-              "line": 112,
+              "line": 123,
               "text": "          PAGE: ${{ github.event.pages[0].title }}",
               "at": true
             },
             {
-              "line": 113,
+              "line": 124,
               "text": "        run: eval \"echo $TITLE $PAGE\""
             }
           ]
@@ -5743,7 +5830,7 @@
         {
           "role": "finding",
           "input": ".github/workflows/all-rules.yml",
-          "line": 113,
+          "line": 124,
           "column": 32,
           "key_path": "jobs.env-variable.steps[0].run",
           "job": "env-variable",
@@ -5751,19 +5838,19 @@
           "source": "        run: eval \"echo $TITLE $PAGE\"",
           "snippet": [
             {
-              "line": 110,
+              "line": 121,
               "text": "      - env:"
             },
             {
-              "line": 111,
+              "line": 122,
               "text": "          TITLE: ${{ github.event.issue.title }}"
             },
             {
-              "line": 112,
+              "line": 123,
               "text": "          PAGE: ${{ github.event.pages[0].title }}"
             },
             {
-              "line": 113,
+              "line": 124,
               "text": "        run: eval \"echo $TITLE $PAGE\"",
               "at": true
             }
@@ -7828,15 +7915,15 @@
     },
     {
       "rule": "dangerous-triggers",
-      "severity": "high",
+      "severity": "medium",
       "certainty": "conditional",
-      "kind_id": "dangerous-triggers.secrets",
-      "detected": "the job runs on pull_request_target, which an attacker triggers, with no approval, and reads the secrets LABELER_PAT",
-      "consequence": "a flaw that runs the attacker's code in the job, such as an injection or a checkout of their code, gives them the secrets and what they open past the repository",
+      "kind_id": "dangerous-triggers.secrets-no-sink",
+      "detected": "the job runs on pull_request_target, which an attacker triggers, with no approval, and reads the secrets LABELER_PAT; no step of the job is seen to run code that the attacker writes",
+      "consequence": "a flaw that the linter does not see, or that a later change brings, gives the attacker the secrets and what they open past the repository",
       "remedy": "move the secrets to a job that the attacker's events do not run, or have a person approve it with an environment that has required reviewers",
       "fingerprint": "132405b6e964b94d6b8f94ecce470b428249e4a8edec5a21094d75aaf4cab308",
       "args": {
-        "kind_id": "dangerous-triggers.secrets",
+        "kind_id": "dangerous-triggers.secrets-no-sink",
         "privileged_on": [
           "pull_request_target"
         ],
@@ -16154,6 +16241,17 @@
         "      - run: ./deploy",
         "        env:",
         "          KEY: ${{ secrets.DEPLOY_KEY }}",
+        "  no-sink:",
+        "    # dangerous-triggers.token-write-no-sink and .secrets-no-sink: as the job",
+        "    # deploy, and no step is seen to run code that the attacker writes",
+        "    runs-on: ubuntu-latest",
+        "    environment: production",
+        "    permissions:",
+        "      contents: write",
+        "    steps:",
+        "      - run: ./notify",
+        "        env:",
+        "          KEY: ${{ secrets.NOTIFY_KEY }}",
         "  env-variable:",
         "    runs-on: ubuntu-latest",
         "    steps:",

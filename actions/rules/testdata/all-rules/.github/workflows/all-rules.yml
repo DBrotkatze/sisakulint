@@ -102,6 +102,17 @@ jobs:
       - run: ./deploy
         env:
           KEY: ${{ secrets.DEPLOY_KEY }}
+  no-sink:
+    # dangerous-triggers.token-write-no-sink and .secrets-no-sink: as the job
+    # deploy, and no step is seen to run code that the attacker writes
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: write
+    steps:
+      - run: ./notify
+        env:
+          KEY: ${{ secrets.NOTIFY_KEY }}
   env-variable:
     runs-on: ubuntu-latest
     steps:

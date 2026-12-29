@@ -24,7 +24,7 @@
 // those of summaries.json; summary_gen.go is made from it and views.json
 // by go generate (internal/irgen). Each type is made in the file of what
 // it summarizes (Uses and UnreadCallee in uses.go, CheckoutSite and RunCheckoutSite in checkout.go, the first with its
-// fixes in checkoutfix.go, Sink in sink.go, AgentStep in agent.go,
+// fixes in checkoutfix.go, Sink in sink.go, the sinkless of Job in jobsink.go, AgentStep in agent.go,
 // CompositeCall in composite.go; the summaries of the quality rules in
 // quality.go, but ExpressionMistake in expression.go and
 // ConfigurationVariableRef in configvar.go, which share one walk of the

@@ -204,6 +204,16 @@ jobs:
         env:
           K: ${{ secrets.DEPLOY_KEY }}
 `)},
+	".github/workflows/no-sink.yml": {Data: []byte(`on: issues
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - run: ./notify
+        env:
+          K: ${{ secrets.NOTIFY_KEY }}
+`)},
 	".github/workflows/limited-write.yml": {Data: []byte(`on: issues
 permissions: {issues: write}
 jobs:

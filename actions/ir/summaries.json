@@ -1576,6 +1576,11 @@
           "doc": "whether its GITHUB_TOKEN may write"
         },
         {
+          "name": "sinkless",
+          "type": "bool",
+          "doc": "whether the linter sees no way for an attacker's code to run in it, and nothing it cannot read that could be one (sinklessJobs)"
+        },
+        {
           "name": "limitedWrites",
           "type": "[]analysis.LimitedScope",
           "doc": "the scopes its GITHUB_TOKEN may write, when its permissions, else the workflow's, write only scopes that change neither the code, a release nor a package (analysis.LimitedScope); none otherwise"

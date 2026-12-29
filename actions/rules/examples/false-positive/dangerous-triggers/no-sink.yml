@@ -1,8 +1,9 @@
 # situation: an issue runs the job with a token that may write issues, and
 #   the job only labels the issue.
 # reason: nothing of the attacker's reaches code.
-# cause: the rule does not read the sinks, and holds that the attacker can
-#   run code as the precondition of AT:P.
+# cause: the rule reports what a flaw in the job would give, and holds that
+#   the attacker can run code as the precondition of AT:P; it tells the jobs
+#   with no sink apart only for the kinds token-write and secrets.
 # attack-value: github.event.issue.title = "\"; echo PWNED; echo \""
 # attack-run-behavior: opening the issue starts the job a with issues:
 #   write; the title is in no step, and gh issue edit gets only NUMBER, the

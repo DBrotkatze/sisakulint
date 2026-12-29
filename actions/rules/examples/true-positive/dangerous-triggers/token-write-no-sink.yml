@@ -1,0 +1,21 @@
+# situation: on issues, a job whose token may write contents runs a script
+#   that gets the issue's title only by a variable, in quotes.
+# reason: issues runs the job for anyone who opens an issue, with no
+#   approval, and contents: write lets its token push; no step is seen to
+#   run code of the opener's, so the finding has the kind of a lower
+#   severity: the token is there for a flaw that a later change brings.
+# attack: the attacker opens an issue, and has to find a flaw that is not in
+#   the workflow file, such as one in the program that reads the title.
+# attack-run-behavior: opening the issue starts the job a, which has no if
+#   and waits for no approval, with a token that has contents: write; the
+#   shell prints the title and runs nothing of it.
+on: issues
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: printf '%s\n' "$TITLE"
+        env:
+          TITLE: ${{ github.event.issue.title }}

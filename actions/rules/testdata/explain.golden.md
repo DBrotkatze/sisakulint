@@ -36011,6 +36011,64 @@ Another rule declares each of these with the same text: the text is under shared
           steps:
             - run: echo "${{ github.event.issue.title }}"
       ```
+- dangerous-triggers.token-write-no-sink
+  - detected: the job runs on {privileged_on}, which an attacker triggers, with no approval and a GITHUB_TOKEN that may write; no step of the job is seen to run code that the attacker writes
+  - arguments:
+    - {privileged_on}: The privileged events that the job can run on, each event named once.
+  - consequence: a flaw that the linter does not see, or that a later change brings, gives the attacker a token that pushes, releases and writes what the job may
+  - remedy: write permissions on the job with only the scopes it needs, or have a person approve it with an environment that has required reviewers
+  - severity: medium (found from the CVSS metrics below by the table)
+  - fact kinds: repo.default-token-write (provider: repo-setting), repo.environment-protected (provider: repo-setting), repo.pull-request-target-allowed (provider: repo-setting), repo.fork-pr-app-checks (provider: repo-setting)
+  - attackers: fork-pr-author, issue-author, commenter, anyone-who-forks
+  - preconditions: privileged-job, no-approval, token-writes, flaw-in-job, app-status-check
+  - true positives:
+    - token-write-no-sink.yml (workflow, true-positive)
+      ```yaml
+      # situation: on issues, a job whose token may write contents runs a script
+      #   that gets the issue's title only by a variable, in quotes.
+      # reason: issues runs the job for anyone who opens an issue, with no
+      #   approval, and contents: write lets its token push; no step is seen to
+      #   run code of the opener's, so the finding has the kind of a lower
+      #   severity: the token is there for a flaw that a later change brings.
+      # attack: the attacker opens an issue, and has to find a flaw that is not in
+      #   the workflow file, such as one in the program that reads the title.
+      # attack-run-behavior: opening the issue starts the job a, which has no if
+      #   and waits for no approval, with a token that has contents: write; the
+      #   shell prints the title and runs nothing of it.
+      on: issues
+      jobs:
+        a:
+          runs-on: ubuntu-latest
+          permissions:
+            contents: write
+          steps:
+            - run: printf '%s\n' "$TITLE"
+              env:
+                TITLE: ${{ github.event.issue.title }}
+      ```
+  - true negatives:
+    - token-write-no-sink.yml (workflow, true-negative)
+      ```yaml
+      # situation: on issues, a job whose token may only read prints the issue's
+      #   title, which it gets by a variable.
+      # reason: the token writes nothing and the job reads no secret, so a flaw in
+      #   the job would give the attacker neither.
+      # attack: the attacker opens an issue and finds a flaw in the program that
+      #   reads the title.
+      # attack-run-behavior: opening the issue starts the job a, whose token has
+      #   contents: read; the shell prints the title, and code of the attacker's in
+      #   the job could write nothing with that token.
+      on: issues
+      jobs:
+        a:
+          runs-on: ubuntu-latest
+          permissions:
+            contents: read
+          steps:
+            - run: printf '%s\n' "$TITLE"
+              env:
+                TITLE: ${{ github.event.issue.title }}
+      ```
 - dangerous-triggers.limited-token-write
   - detected: the job runs on {privileged_on}, which an attacker triggers, with no approval and a GITHUB_TOKEN that may write {write_scopes}
   - arguments:
@@ -36219,7 +36277,7 @@ Another rule declares each of these with the same text: the text is under shared
                 ref: ${{ github.event.pull_request.head.sha }}
             - run: npm ci
       ```
-      - finding on: .github/workflows/labeled.yml, .github/workflows/labeler.yml
+      - finding on: .github/workflows/labeled.yml
       - .github/labeler.yml (repo-file)
         ```yaml
         safe-to-test:
@@ -36238,38 +36296,6 @@ Another rule declares each of these with the same text: the text is under shared
                 with:
                   repo-token: ${{ secrets.LABELER_PAT }}
         ```
-    - secrets.container-credentials.yml (workflow, true-positive)
-      ```yaml
-      # situation: on issues, the job `a`, with permissions: {}, reads a secret
-      #   in the password of the credentials of its container.
-      # reason: the event issues runs the job for anyone who opens an issue,
-      #   with no approval, and the run of the job has the secrets of the
-      #   repository; the runner logs in to the registry with the value of
-      #   REGISTRY_PASSWORD, so the secret is in the memory of the runner on the
-      #   host (not in the env of a step), where a flaw in the job would let the
-      #   code of the attacker read the secret.
-      # attack: the attacker opens an issue, and a flaw in the job runs the code
-      #   of the attacker in the job (in this example, the step of the job runs
-      #   only echo).
-      # attack-run-behavior: the issue starts the job `a`; the runner logs in to
-      #   ghcr.io with the username u and the value of REGISTRY_PASSWORD to pull
-      #   ghcr.io/o/i:1, and the steps run in that container; the value of
-      #   REGISTRY_PASSWORD is in the memory of the runner on the host, and the
-      #   code of the attacker in the container reads that memory through the
-      #   docker socket that the runner mounts in the container.
-      on: issues
-      permissions: {}
-      jobs:
-        a:
-          runs-on: ubuntu-latest
-          container:
-            image: ghcr.io/o/i:1
-            credentials:
-              username: u
-              password: ${{ secrets.REGISTRY_PASSWORD }}
-          steps:
-            - run: echo
-      ```
     - .github/workflows/called.yml (workflow, true-positive)
       ```yaml
       # situation: on issues, the job a of ci.yml calls this reusable workflow,
@@ -36470,11 +36496,100 @@ Another rule declares each of these with the same text: the text is under shared
               env:
                 KEY: ${{ secrets.DEPLOY_KEY }}
       ```
+- dangerous-triggers.secrets-no-sink
+  - detected: the job runs on {privileged_on}, which an attacker triggers, with no approval, and reads the secrets {secrets}; no step of the job is seen to run code that the attacker writes
+  - arguments:
+    - {privileged_on}: The privileged events that the job can run on, each event named once.
+    - {secrets}: The names of the secrets that the job reads; for a job that calls a reusable workflow, the names of the secrets that GitHub passes to the runners of the jobs of the called workflow. The single value \* when the job, or a job of the reusable workflow that the job calls with secrets: inherit, reads the secrets without naming the secrets, or when the job calls with secrets: inherit a reusable workflow whose contents the linter does not have. For a job that passes secrets one by one to a reusable workflow whose contents the linter does not have, every passed secret.
+  - consequence: a flaw that the linter does not see, or that a later change brings, gives the attacker the secrets and what they open past the repository
+  - remedy: move the secrets to a job that the attacker's events do not run, or have a person approve it with an environment that has required reviewers
+  - severity: medium (found from the CVSS metrics below by the table)
+  - fact kinds: repo.environment-protected (provider: repo-setting), repo.pull-request-target-allowed (provider: repo-setting), repo.fork-pr-app-checks (provider: repo-setting)
+  - attackers: fork-pr-author, issue-author, commenter, anyone-who-forks
+  - preconditions: privileged-job, no-approval, reads-secrets, flaw-in-job, app-status-check
+  - true positives:
+    - secrets-no-sink.container-credentials.yml (workflow, true-positive)
+      ```yaml
+      # situation: on issues, the job `a`, with permissions: {}, reads a secret
+      #   in the password of the credentials of its container.
+      # reason: the event issues runs the job for anyone who opens an issue,
+      #   with no approval, and the run of the job has the secrets of the
+      #   repository; the runner logs in to the registry with the value of
+      #   REGISTRY_PASSWORD, so the secret is in the memory of the runner on the
+      #   host (not in the env of a step), where a flaw in the job would let the
+      #   code of the attacker read the secret.
+      # attack: the attacker opens an issue, and a flaw in the job runs the code
+      #   of the attacker in the job (in this example, the step of the job runs
+      #   only echo).
+      # attack-run-behavior: the issue starts the job `a`; the runner logs in to
+      #   ghcr.io with the username u and the value of REGISTRY_PASSWORD to pull
+      #   ghcr.io/o/i:1, and the steps run in that container; the value of
+      #   REGISTRY_PASSWORD is in the memory of the runner on the host, and the
+      #   code of the attacker in the container reads that memory through the
+      #   docker socket that the runner mounts in the container.
+      on: issues
+      permissions: {}
+      jobs:
+        a:
+          runs-on: ubuntu-latest
+          container:
+            image: ghcr.io/o/i:1
+            credentials:
+              username: u
+              password: ${{ secrets.REGISTRY_PASSWORD }}
+          steps:
+            - run: echo
+      ```
+    - secrets-no-sink.yml (workflow, true-positive)
+      ```yaml
+      # situation: on issues, a job checks out the repository and runs a script of
+      #   it with a secret.
+      # reason: issues runs the job for anyone who opens an issue, with no
+      #   approval, and the job reads DEPLOY_KEY; the script is the repository's
+      #   own and no step is seen to run code of the attacker's: the finding has
+      #   the kind of a lower severity.
+      # attack: the attacker opens an issue, and has to find a flaw that is not in
+      #   the workflow file, such as one in ./notify.
+      # attack-run-behavior: the issue starts the job a with DEPLOY_KEY in the
+      #   environment of the last step; actions/checkout takes the default branch,
+      #   so ./notify is the repository's own.
+      on: issues
+      permissions: {}
+      jobs:
+        a:
+          runs-on: ubuntu-latest
+          steps:
+            - uses: actions/checkout@v4
+            - run: ./notify
+              env:
+                KEY: ${{ secrets.DEPLOY_KEY }}
+      ```
+  - true negatives:
+    - secrets-no-sink.yml (workflow, true-negative)
+      ```yaml
+      # situation: on push, a job checks out the repository and runs a script of it
+      #   with a secret.
+      # reason: only those who may write to the repository push, so no attacker's
+      #   event runs the job.
+      # attack: the attacker opens a pull request that changes ./notify.
+      # attack-run-behavior: the pull request starts no run of this workflow, whose
+      #   only event is push.
+      on: push
+      permissions: {}
+      jobs:
+        a:
+          runs-on: ubuntu-latest
+          steps:
+            - uses: actions/checkout@v4
+            - run: ./notify
+              env:
+                KEY: ${{ secrets.DEPLOY_KEY }}
+      ```
 
 ### undetected forms
 
 - label-approved-checkout: a job that runs only when a label is added to a pull request (pull_request_target with the activity type labeled), and whose checkout takes code that the person who adds the label did not see: a ref that moves after the label is added (refs/pull/&lt;number>/head, which follows the branch of the pull request), or the head commit at the time of the label (github.event.pull_request.head.sha), which can be a commit that the author of the pull request pushed after a review and before the label. The rule reads the label as the approval of the job. untrusted-checkout-toctou reports the checkout of a ref that moves (the kind untrusted-checkout-toctou.mutable-ref), and declares the checkout of the head commit at the time of the label as the undetected form sha-ref of untrusted-checkout-toctou
-  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - disposition: other-rule (rule: untrusted-checkout-toctou)
   - example: label-approved-checkout.yml (workflow, undetected)
     ```yaml
@@ -36509,7 +36624,7 @@ Another rule declares each of these with the same text: the text is under shared
           - run: npm ci
     ```
 - remote-caller: a reusable workflow called from another repository: the caller's events, token and secrets are not seen
-  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - disposition: limitation (decided by: remote-caller)
   - example: remote-caller.yml (workflow, undetected)
     ```yaml
@@ -36541,7 +36656,7 @@ Another rule declares each of these with the same text: the text is under shared
               K: ${{ secrets.DEPLOY_KEY }}
     ```
 - id-token: a job with id-token write and no other: code run there takes an OIDC token for the clouds that trust the repository
-  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - disposition: todo (needs: same-file)
   - example: id-token.yml (workflow, undetected)
     ```yaml
@@ -36566,7 +36681,7 @@ Another rule declares each of these with the same text: the text is under shared
           - run: echo
     ```
 - watch: a job on watch: anyone can star the repository, and the run has its secrets, but the event carries no value of the attacker's, so it is not counted among the attacker's events
-  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - disposition: todo (needs: same-file)
   - example: watch.yml (workflow, undetected)
     ```yaml
@@ -36589,7 +36704,7 @@ Another rule declares each of these with the same text: the text is under shared
               K: ${{ secrets.DEPLOY_KEY }}
     ```
 - gollum: a job on gollum, which an attacker triggers only where anyone may edit the wiki (repo.wiki-open)
-  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - disposition: todo (needs: fact)
   - example: gollum.yml (workflow, undetected)
     ```yaml
@@ -36611,7 +36726,7 @@ Another rule declares each of these with the same text: the text is under shared
           - run: echo
     ```
 - existing-branch-workflow-run: a job on workflow_run with an if that lets in only the runs of pull_request whose head repository is the repository (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository), after the run of a pull request that an account that has the read role or the triage role in the repository opens between two branches that the repository already has: such a run passes the if. The linter assumes, without having seen it on GitHub, that such an account can open the pull request. On 2026-12-28 the web interface of GitHub refused such a pull request of an account with no role in a public repository; the API and a private repository were not tried. The code and the branches of the pull request are of those who can write; the attacker writes only the title and the body. The title is github.event.workflow_run.display_title of the event, which the injection rules read as the attacker's under this if in a run of the linter that adds such an account; the rest reaches the job only when the run before it passes it on (in an artifact, for one) or the job asks the API for it. The rule takes every pull_request run of someone without write access for one from a fork.
-  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - disposition: todo (needs: repo-file)
   - example: existing-branch-workflow-run.yml (workflow, undetected)
     ```yaml
@@ -36656,7 +36771,7 @@ Another rule declares each of these with the same text: the text is under shared
 ### false positive forms
 
 - approval-if: an if that lets in only the comments of the owner and the members (author_association OWNER, MEMBER), in a job that reads nothing of the issue or pull request the comment is on, where every member has a role that can write: such a comment on an attacker's issue runs the job, but the job reads nothing that the attacker wrote; the rule does not tell such a job apart from a job that reads what the attacker wrote. The rule reads such an if as keeping out the attacker's own comment, and reports nothing for a job on the activity types that the attacker triggers themselves alone (issue_comment created); it still reports a job whose on has other activity types (edited, deleted), whose runs are not read with the attacker as the actor. A member whose role is read only is the undetected form insider-association
-  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - disposition: todo (needs: same-file)
   - example: approval-if.yml (workflow, false-positive)
     ```yaml
@@ -36682,16 +36797,17 @@ Another rule declares each of these with the same text: the text is under shared
         steps:
           - run: echo "${{ github.event.comment.body }}"
     ```
-- no-sink: a job in which an attacker can run no code: the rule does not read the sinks, and holds this as the precondition of AT:P
-  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+- no-sink: a job in which an attacker can run no code. In a job in which the linter sees no step that may run code of an attacker's, the finding is of the kind dangerous-triggers.token-write-no-sink or dangerous-triggers.secrets-no-sink, of a lower severity. A job with a step that the linter does not read so far (an action of the repository, an action of another owner than GitHub not pinned to a commit SHA, a restored cache, an AI agent, a script of another shell than bash or sh), or with a value of theirs that does no harm where it is, keeps the kind of a job with a flaw
+  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - disposition: todo (needs: same-file)
   - example: no-sink.yml (workflow, false-positive)
     ```yaml
     # situation: an issue runs the job with a token that may write issues, and
     #   the job only labels the issue.
     # reason: nothing of the attacker's reaches code.
-    # cause: the rule does not read the sinks, and holds that the attacker can
-    #   run code as the precondition of AT:P.
+    # cause: the rule reports what a flaw in the job would give, and holds that
+    #   the attacker can run code as the precondition of AT:P; it tells the jobs
+    #   with no sink apart only for the kinds token-write and secrets.
     # attack-value: github.event.issue.title = "\"; echo PWNED; echo \""
     # attack-run-behavior: opening the issue starts the job a with issues:
     #   write; the title is in no step, and gh issue edit gets only NUMBER, the
@@ -36710,7 +36826,7 @@ Another rule declares each of these with the same text: the text is under shared
               GH_TOKEN: ${{ github.token }}
     ```
 - environment-protected: a job whose environment has required reviewers, who approve it before it runs; for the kind dangerous-triggers.secrets of a job that calls a reusable workflow, a job whose called workflow has such an environment on every job that reads the secrets: GitHub passes the secrets only to the runners of the jobs that read the secrets, and the job that calls has no environment of its own (GitHub does not accept environment on a job that calls a reusable workflow)
-  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+  - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
   - fact kinds:
     - repo.environment-protected (provider: repo-setting, answer that removes the finding: true)
   - example: environment-protected.yml (workflow, false-positive)
@@ -36836,7 +36952,7 @@ Another rule declares each of these with the same text: the text is under shared
 
 - undetected forms:
   - fork-review
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - example: fork-review.yml (workflow, undetected)
       ```yaml
@@ -36868,7 +36984,7 @@ Another rule declares each of these with the same text: the text is under shared
                 KEY: ${{ secrets.DEPLOY_KEY }}
       ```
   - outside-bot-label
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - added attackers: triage-account, writer-pull-requests-token, app-installation-token
     - example: outside-bot-label.yml (workflow, undetected)
@@ -36907,7 +37023,7 @@ Another rule declares each of these with the same text: the text is under shared
             - run: npm ci
       ```
   - labeler-pull-request
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - added attackers: triage-account, writer-pull-requests-token, app-installation-token
     - example: .github/workflows/labeled.yml (workflow, undetected)
@@ -36968,7 +37084,7 @@ Another rule declares each of these with the same text: the text is under shared
                   repo-token: ${{ secrets.LABELER_PAT }}
         ```
   - labeler-not-input
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: repo-file)
     - added attackers: triage-account, writer-pull-requests-token, app-installation-token
     - example: labeler-not-input.yml (workflow, undetected)
@@ -37007,7 +37123,7 @@ Another rule declares each of these with the same text: the text is under shared
             - run: npm ci
       ```
   - script-label
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: repo-file)
     - added attackers: triage-account, writer-pull-requests-token, app-installation-token
     - example: .github/workflows/labeled.yml (workflow, undetected)
@@ -37059,7 +37175,7 @@ Another rule declares each of these with the same text: the text is under shared
                   REPO: ${{ github.repository }}
         ```
   - labeler-other-event
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: same-file)
     - added attackers: triage-account, writer-pull-requests-token, app-installation-token
     - example: .github/workflows/labeled.yml (workflow, undetected)
@@ -37127,7 +37243,7 @@ Another rule declares each of these with the same text: the text is under shared
                   pr-number: ${{ steps.pr.outputs.number }}
         ```
   - existing-branch-target
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - added attackers: read-member, triage-account, required-reviewer
     - example: existing-branch-target.yml (workflow, undetected)
@@ -37162,7 +37278,7 @@ Another rule declares each of these with the same text: the text is under shared
                 TITLE: ${{ github.event.pull_request.title }}
       ```
   - new-activity-type
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: pin-update)
     - example: new-activity-type.yml (workflow, undetected)
       ```yaml
@@ -37190,7 +37306,7 @@ Another rule declares each of these with the same text: the text is under shared
             - run: echo hi
       ```
   - insider-association
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - added attackers: read-member, triage-account, writer-issues-token, required-reviewer
     - example: insider-association.yml (workflow, undetected)
@@ -37223,7 +37339,7 @@ Another rule declares each of these with the same text: the text is under shared
             - run: echo "${{ github.event.issue.title }}"
       ```
   - remote-callee
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - example: remote-callee.yml (workflow, undetected)
       ```yaml
@@ -37251,7 +37367,7 @@ Another rule declares each of these with the same text: the text is under shared
           uses: example-org/dangerous-triggers-unanswered/.github/workflows/w.yml@eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
       ```
   - combined-credentials
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: same-file)
     - added attackers: triage-account
     - example: combined-credentials.yml (workflow, undetected)
@@ -37602,7 +37718,7 @@ Another rule declares each of these with the same text: the text is under shared
       ```
 - false positive forms:
   - fork-flag-review
-    - finding kinds: dangerous-triggers.secrets, dangerous-triggers.token-write, dangerous-triggers.limited-token-write
+    - finding kinds: dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink, dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write
     - disposition: todo (needs: fact)
     - example: fork-flag-review.yml (workflow, false-positive)
       ```yaml
@@ -37642,7 +37758,7 @@ Another rule declares each of these with the same text: the text is under shared
                 KEY: ${{ secrets.DEPLOY_KEY }}
       ```
   - default-token-read
-    - finding kinds: dangerous-triggers.token-write
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink
     - fact kinds:
       - repo.default-token-write (provider: repo-setting, answer that removes the finding: false)
     - example: default-token-read.yml (workflow, false-positive)
@@ -37667,7 +37783,7 @@ Another rule declares each of these with the same text: the text is under shared
             - run: echo "${{ github.event.issue.title }}"
       ```
   - label-name-if
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: same-file)
     - example: label-name-if.yml (workflow, false-positive)
       ```yaml
@@ -37699,7 +37815,7 @@ Another rule declares each of these with the same text: the text is under shared
             - run: npm ci
       ```
   - unmatchable-pattern
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: same-file)
     - example: .github/workflows/labeled.yml (workflow, false-positive)
       ```yaml
@@ -37753,7 +37869,7 @@ Another rule declares each of these with the same text: the text is under shared
                   repo-token: ${{ secrets.LABELER_PAT }}
         ```
   - labeled-actor-if
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - example: .github/workflows/labeled.yml (workflow, false-positive)
       ```yaml
@@ -37810,7 +37926,7 @@ Another rule declares each of these with the same text: the text is under shared
                   repo-token: ${{ secrets.LABELER_PAT }}
         ```
   - labeler-skipped-need
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: same-file)
     - example: .github/workflows/labeled.yml (workflow, false-positive)
       ```yaml
@@ -37884,7 +38000,7 @@ Another rule declares each of these with the same text: the text is under shared
                   repo-token: ${{ secrets.LABELER_PAT }}
         ```
   - label-combination
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: same-file)
     - example: .github/workflows/labeled.yml (workflow, false-positive)
       ```yaml
@@ -37942,7 +38058,7 @@ Another rule declares each of these with the same text: the text is under shared
                   repo-token: ${{ secrets.LABELER_PAT }}
         ```
   - pull-request-target-blocked
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - fact kinds:
       - repo.pull-request-target-allowed (provider: repo-setting, answer that removes the finding: false)
     - example: pull-request-target-blocked.yml (workflow, false-positive)
@@ -37978,7 +38094,7 @@ Another rule declares each of these with the same text: the text is under shared
                 KEY: ${{ secrets.DEPLOY_KEY }}
       ```
   - actions-policy
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - example: actions-policy.yml (workflow, false-positive)
       ```yaml
@@ -38012,7 +38128,7 @@ Another rule declares each of these with the same text: the text is under shared
                 KEY: ${{ secrets.DEPLOY_KEY }}
       ```
   - app-checks-unasked
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: same-file, repo-file)
     - example: app-checks-unasked.yml (workflow, false-positive)
       ```yaml
@@ -38044,7 +38160,7 @@ Another rule declares each of these with the same text: the text is under shared
                 NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
       ```
   - actions-not-allowed
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - example: actions-not-allowed.yml (workflow, false-positive)
       ```yaml
@@ -38078,7 +38194,7 @@ Another rule declares each of these with the same text: the text is under shared
             - uses: example-org/not-allowed-action@eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
       ```
   - absent-approval-label
-    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.limited-token-write, dangerous-triggers.secrets
+    - finding kinds: dangerous-triggers.token-write, dangerous-triggers.token-write-no-sink, dangerous-triggers.limited-token-write, dangerous-triggers.secrets, dangerous-triggers.secrets-no-sink
     - disposition: todo (needs: fact)
     - added attackers: triage-account
     - example: absent-approval-label.yml (workflow, false-positive)
@@ -38219,6 +38335,51 @@ Another rule declares each of these with the same text: the text is under shared
   - reason: the reports found name what a flaw took from such a job as a personal access token among its secrets (spotbugs-2024), not its GITHUB_TOKEN
   - cites: none
 
+#### dangerous-triggers.token-write-no-sink
+
+- vector: CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:L/SC:N/SI:H/SA:N/E:U
+- CVSS-B: 9.4 (critical)
+- CVSS-BT: 8.0 (high)
+- impact: H (from VC, VI, SI)
+- likelihood: low (from AV:N, AT:P, PR:N; lowered by AC:H)
+- severity: medium (impact H, likelihood low; the table: sisakulint --explain=terms)
+- AV: N
+  - reason: the attacker opens an issue, a comment, a review or a pull request over the network
+  - cites: none
+- AC: H
+  - reason: no step of the job is seen to run code that the attacker writes: the attacker has to find a flaw that is not in the workflow file
+  - cites: none
+- AT: P
+  - reason: a flaw has to run the attacker's code in the job: an injection, a checkout of their code, a cache or an artifact of theirs
+  - cites: none
+- PR: N
+  - reason: on a public repository anyone opens an issue or a pull request from a fork, or reviews a pull request
+  - cites: none
+- UI: N
+  - reason: the event runs the job with nobody doing anything
+  - cites: none
+- VC: H
+  - reason: the token reads what the job may read
+  - cites: none
+- VI: H
+  - reason: the token writes what the job may write: pushes, releases
+  - cites: none
+- VA: L
+  - reason: the token can cancel runs or delete what the job may
+  - cites: none
+- SC: N
+  - reason: the GITHUB_TOKEN opens only this repository
+  - cites: none
+- SI: H
+  - reason: what it pushes or releases reaches those who use the repository
+  - cites: none
+- SA: N
+  - reason: nothing past the repository is made unavailable by this as such
+  - cites: none
+- E: U
+  - reason: the reports found name what a flaw took from such a job as a personal access token among its secrets (spotbugs-2024), not its GITHUB_TOKEN
+  - cites: none
+
 #### dangerous-triggers.limited-token-write
 
 - vector: CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N/E:U
@@ -38309,6 +38470,51 @@ Another rule declares each of these with the same text: the text is under shared
   - reason: in 2024-12 a pull request ran its code in a pull_request_target job of spotbugs/sonar-findbugs that held a maintainer's personal access token, the start of the tj-actions compromise
   - cites:
     - <https://unit42.paloaltonetworks.com/github-actions-supply-chain-attack/>
+
+#### dangerous-triggers.secrets-no-sink
+
+- vector: CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:H/SI:H/SA:L/E:U
+- CVSS-B: 9.1 (critical)
+- CVSS-BT: 6.7 (medium)
+- impact: H (from VC, SC, SI)
+- likelihood: low (from AV:N, AT:P, PR:N; lowered by AC:H)
+- severity: medium (impact H, likelihood low; the table: sisakulint --explain=terms)
+- AV: N
+  - reason: the attacker opens an issue, a comment, a review or a pull request over the network
+  - cites: none
+- AC: H
+  - reason: no step of the job is seen to run code that the attacker writes: the attacker has to find a flaw that is not in the workflow file
+  - cites: none
+- AT: P
+  - reason: a flaw has to run the attacker's code in the job: an injection, a checkout of their code, a cache or an artifact of theirs
+  - cites: none
+- PR: N
+  - reason: on a public repository anyone opens an issue or a pull request from a fork, or reviews a pull request
+  - cites: none
+- UI: N
+  - reason: the event runs the job with nobody doing anything
+  - cites: none
+- VC: H
+  - reason: the attacker reads the secrets
+  - cites: none
+- VI: N
+  - reason: the secrets do not write to the repository as such
+  - cites: none
+- VA: N
+  - reason: the secrets do not act on the repository as such
+  - cites: none
+- SC: H
+  - reason: the secrets open what is past the job: clouds, registries, other repositories
+  - cites: none
+- SI: H
+  - reason: they write what the secrets may: deployments, packages
+  - cites: none
+- SA: L
+  - reason: they can delete what the secrets may
+  - cites: none
+- E: U
+  - reason: no report found names an attack on a job with no such step
+  - cites: none
 
 ### citations
 
