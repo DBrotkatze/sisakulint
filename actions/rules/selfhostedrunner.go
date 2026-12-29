@@ -115,6 +115,12 @@ func (selfHostedRunner) Check(ctx context.Context, c *lint.RuleContext, v ir.Sel
 			if !reached() {
 				continue
 			}
+			// A literal self-hosted label already decides the runner; an
+			// expression label in the same list can only narrow which
+			// self-hosted runners serve the job (#1089).
+			if len(order) > 0 {
+				continue
+			}
 			if g.Dispatch {
 				c.Inconclusive(lint.InconclusiveDraft{KindID: inputDispatch, Location: c.At(g.At), Note: g.Text + " refers to an input of workflow_dispatch, whose value the one who dispatches the workflow chooses; the rule does not determine the runner that the label names"})
 				continue

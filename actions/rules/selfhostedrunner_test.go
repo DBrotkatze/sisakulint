@@ -46,6 +46,8 @@ func TestSelfHostedRunner(t *testing.T) {
 	}{
 		{"label", "self-hosted", "", 1, 0, ""},
 		{"list", "[self-hosted, linux]", "", 1, 0, `{"query":{"kind":"repo.runner-label-trusted","runner_label":"linux"},"eq":false}`},
+		// Literal self-hosted already decides the runner; an expression label only narrows which self-hosted runners serve the job (#1089).
+		{"list with expr", "[self-hosted, linux, \"run-${{ github.run_id }}\"]", "", 1, 0, `{"query":{"kind":"repo.runner-label-trusted","runner_label":"linux"},"eq":false}`},
 		{"matrix repeated", "${{ fromJSON(format('[\"self-hosted\",\"{0}\"]', matrix.r)) }}", "    strategy:\n      matrix: {r: [a, b]}\n", 1, 0, `{"any":[{"query":{"kind":"repo.runner-label-trusted","runner_label":"a"},"eq":false},{"query":{"kind":"repo.runner-label-trusted","runner_label":"b"},"eq":false}]}`},
 		{"hosted", "ubuntu-latest", "", 0, 0, ""},
 		{"matrix", "${{ matrix.os }}", "    strategy:\n      matrix: {os: [ubuntu-latest, self-hosted]}\n", 1, 0, ""},
