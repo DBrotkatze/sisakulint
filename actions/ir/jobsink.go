@@ -197,7 +197,7 @@ func printsLiteral(words []shell.CommandWord) bool {
 }
 
 // fileWriters are the commands that write a file their words name.
-var fileWriters = []string{"tee", "dd", "sponge", "patch", "ed", "ex", "split", "csplit"}
+var fileWriters = []string{"tee", "dd", "sponge", "patch", "ed", "ex", "split", "csplit", "tar", "bsdtar", "cpio", "unzip", "7z"}
 
 // writesFile is whether the command of words writes a file by a word of
 // its own (tee x), or by an option (sort -o x, sed -i).
@@ -240,18 +240,22 @@ func onlyReads(words []shell.CommandWord) bool {
 	return len(words) == 0 || words[0].Known && slices.Contains(readers, words[0].Text)
 }
 
-// printers are the commands that the table of commands does not have and
-// that only print or compare the words they get.
+// printers are the readers that the table of commands may not have and that
+// only print or compare the words they get.
 var printers = []string{"echo", "printf", "test", "["}
 
 // dataArgument is whether the command of a, a word of the run s with a value
 // an attacker may control in it, is known to read the word as data.
 func (x *IR) dataArgument(s taint.Sink, a taint.CommandArgument) bool {
+	name, _, _ := strings.Cut(a.Command, " ")
+	if !a.Quoted || !slices.Contains(readers, name) {
+		return false // npm install "$X" installs what the value names
+	}
 	if a.Entry == nil {
-		return a.Quoted && slices.Contains(printers, a.Command)
+		return slices.Contains(printers, name)
 	}
 	o := x.commandArgumentOf(s, a, s.Value.Text())
-	return a.Quoted && !(o.Runs && o.OptionPlace)
+	return !(o.Runs && o.OptionPlace)
 }
 
 // sinklessRun is whether the run of the step s of j is one of bash or sh
@@ -263,8 +267,28 @@ func (x *IR) sinklessRun(j *workflow.Job, s *workflow.Step) bool {
 		return false
 	}
 	masked, ok := taint.Masked(s.Run.Value), true
-	shell.WalkSimple(taint.ReadScript(x.scripts, s.Run.Value).Script.List, func(c *shell.Simple) {
-		ok = ok && sinklessCommand(shell.WordsOf(masked, c))
+	shell.Walk(masked, taint.ReadScript(x.scripts, s.Run.Value).Script.List, shell.Enclosing{}, shell.Visitor{Command: func(c shell.Command, at shell.Enclosing) bool {
+		c1, simple := c.(*shell.Simple)
+		if !simple {
+			return true
+		}
+		words := shell.WordsOf(masked, c1)
+		ok = ok && sinklessCommand(words) && (at.Pipeline == nil || onlyReads(words) || literalInput(masked, at.Pipeline.Commands[:at.Element]))
+		return true
+	}})
+	return ok
+}
+
+// literalInput is whether the commands before write to a pipe only what the
+// script gives in full: commands of literals alone, and none of gh, which
+// reads what others write on GitHub. A program that is not one of readers
+// may run what it reads (bash -s, npm install of a list).
+func literalInput(script string, before []shell.Command) bool {
+	ok := true
+	shell.WalkSimple(before, func(c *shell.Simple) {
+		for _, w := range shell.WordsOf(script, c) {
+			ok = ok && w.Known && path.Base(w.Text) != "gh"
+		}
 	})
 	return ok
 }
@@ -303,10 +327,35 @@ func sinklessCommand(words []shell.CommandWord) bool {
 		return false
 	}
 	if m.Entry.Has(shell.CommandTraitCodeStdin) {
-		// a file named by a literal is the one of the repository
-		return slices.ContainsFunc(args, func(w shell.CommandWord) bool { return w.Known && !strings.HasPrefix(w.Text, "-") }) && !slices.ContainsFunc(args, unknown)
+		return !slices.ContainsFunc(args, unknown) && runsNamedFile(args)
 	}
 	return true
+}
+
+// runsNamedFile is whether the words args of a shell or an interpreter name
+// first, by a literal, the file it runs, which is then the one of the
+// repository. Only the options of set that take no value may come before the
+// file: another option may take the next word as its value (bash -o
+// pipefail) or read the code from the standard input (bash -s).
+func runsNamedFile(args []shell.CommandWord) bool {
+	for _, w := range args {
+		if o, ok := strings.CutPrefix(w.Text, "-"); ok {
+			if o == "" || strings.Trim(o, "eux") != "" {
+				return false
+			}
+			continue
+		}
+		return !strings.HasPrefix(w.Text, "/dev/") && !strings.HasPrefix(w.Text, "/proc/")
+	}
+	return false
+}
+
+// installers are the commands that fetch, build or run what their words
+// name: a word that the script does not give may name the attacker's.
+var installers = []string{
+	"apk", "apt", "apt-get", "brew", "bun", "bunx", "bundle", "cargo", "choco", "composer", "conda", "corepack", "deno", "dnf", "docker", "dotnet", "gem", "go",
+	"helm", "just", "kubectl", "make", "mamba", "mvn", "gradle", "nix", "nix-env", "nix-shell", "npm", "npx", "nuget", "pip", "pip3", "pipx", "pnpm", "pnpx", "podman",
+	"poetry", "rake", "rustup", "snap", "ssh", "task", "terraform", "uv", "uvx", "yarn", "yum",
 }
 
 // arithmeticTests are the operators of [[ ]] whose operands bash reads as
@@ -325,9 +374,14 @@ func fetches(name string, args []shell.CommandWord) bool {
 		return slices.ContainsFunc(args, func(w shell.CommandWord) bool { return w.Known && slices.Contains(s, w.Text) })
 	}
 	literal := !slices.ContainsFunc(args, func(w shell.CommandWord) bool { return !w.Known })
+	if slices.Contains(installers, name) {
+		return !literal
+	}
 	switch name {
 	case "gh":
 		switch {
+		case has("extension", "ext", "alias"):
+			return !literal
 		case has("checkout", "co", "diff", "download", "clone"):
 			return true
 		case has("api"):
@@ -337,7 +391,7 @@ func fetches(name string, args []shell.CommandWord) bool {
 			}) || slices.ContainsFunc(args, func(w shell.CommandWord) bool { return !w.Known && w.Prefix == "" })
 		}
 	case "git":
-		return !literal && has(gitFetches...) || has("FETCH_HEAD")
+		return !literal && (has(gitFetches...) || has("config", "-c")) || has("FETCH_HEAD", "apply", "am") // apply and am read a patch from the standard input
 	case "curl", "wget":
 		return !literal
 	case "xargs", "parallel":
