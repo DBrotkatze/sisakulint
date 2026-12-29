@@ -64,6 +64,7 @@ func TestStepOutputFixedVariable(t *testing.T) {
 		"F=true\nread -r G <<< \"$X\"" + writeF,
 		"F=true\ncase \"$X\" in a) G=1;; esac" + writeF,
 		"F=true\nexport G=\"$X\"" + writeF,
+		"log() { echo \"$X\"; }\nF=true\n\"$cmd\" build" + writeF,
 	} {
 		if got := stepOutputOf(t, "bash", run); got != "NotControlled" {
 			t.Errorf("%s\n%s", run, got)
@@ -117,6 +118,17 @@ func TestStepOutputVariableNotFixed(t *testing.T) {
 		"F=true\ncase \"$X\" in a) F=\"$X\";; esac" + writeF,
 		"F=true\ncase \"$X\" in a) . ./f;; esac" + writeF,
 		"F=true\nset_it() { F=\"$X\"; }\ncase \"$X\" in a) set_it;; esac" + writeF,
+		// a command whose name is not literal may be a function of the run
+		"F=true\nset_it() { F=\"$X\"; }\nc=set_it\n$c" + writeF,
+		"F=true\nset_it() { F=\"$X\"; }\nk=it\n\"set_$k\"" + writeF,
+		"F=true\nset_it() { F=\"$X\"; }\nif \"$c\"; then :; fi" + writeF,
+		"F=true\nset_it() { F=\"$X\"; }\nrun() { \"$@\"; }\nrun set_it" + writeF,
+		"F=true\nset_it() { F=\"$X\"; }\n${{ matrix.f }}" + writeF,
+		"F=true\n${{ matrix.f }} F <<< \"$X\"" + writeF,
+		"F=true\nexport ${{ matrix.f }}" + writeF,
+		"F=true\nprintf ${{ matrix.f }} %s \"$X\"" + writeF,
+		"F=true\nset_it() { read -r F; }\n\"$c\"" + writeF,
+		"F=true\nout() { echo \"v=$F\" >> \"$GITHUB_OUTPUT\"; }\nout\nF=\"$X\"\n\"$c\"",
 		"PWD=a\ncd \"$X\"\necho \"v=$PWD\" >> \"$GITHUB_OUTPUT\"",
 	} {
 		if got := stepOutputOf(t, "bash", run); got != "Inconclusive step-output-run" {

@@ -13,6 +13,9 @@ import (
 type unfollowedNames struct {
 	any   bool
 	names map[string]bool
+	// call is whether a command whose name is not known runs: it may be any
+	// function of the run
+	call bool
 }
 
 // anyNameCommands may assign a variable the run does not name, or run
@@ -44,8 +47,8 @@ const globChars = `*?[(\`
 // ((( n = x ))) is not looked for: it has digits and a sign alone. Each
 // assignment is read once.
 func (f *secretFlow) fixedParam(p shell.Part) bool {
-	if fn := f.funcAt(p.Span.Start); fn != nil && len(f.callsOf(fn)) == 0 {
-		return false // no call the tree has runs it: what reaches it is not known
+	if fn := f.funcAt(p.Span.Start); fn != nil && (len(f.callsOf(fn)) == 0 || f.unfollowed().call) {
+		return false // a call the tree does not have may run it: what reaches it is not known
 	}
 	r := fixedReader{f: f, seen: map[shell.Span]bool{}, globbed: p.Quote == shell.QuoteNone}
 	return r.param(p) && !(r.globbed && r.pattern)
@@ -156,6 +159,11 @@ func (f *secretFlow) unfollowed() *unfollowedNames {
 			}
 		},
 	})
+	if u.call {
+		for _, g := range f.funcs {
+			u.addText(f.text[g.body.Start:g.body.End], nil)
+		}
+	}
 	return u
 }
 
@@ -171,6 +179,11 @@ func (f *secretFlow) unfollowedSimple(u *unfollowedNames, c *shell.Simple) {
 		}
 	}
 	words := shell.WordsOf(f.text, c)
+	for i, w := range c.Words {
+		if f.holeIn(w.Span.Start, w.Span.End) {
+			words[i] = shell.CommandWord{} // a ${{ }} is not the text of the word
+		}
+	}
 	i := 0
 	for i < len(words) && words[i].Known && (words[i].Text == "command" || words[i].Text == "builtin") {
 		for i++; i < len(words) && words[i].Known && strings.HasPrefix(words[i].Text, "-"); i++ {
@@ -186,6 +199,7 @@ func (f *secretFlow) unfollowedSimple(u *unfollowedNames, c *shell.Simple) {
 	unknown := slices.ContainsFunc(args, func(w shell.CommandWord) bool { return !w.Known })
 	switch {
 	case !name.Known:
+		u.call = true
 		u.addWords(f, c.Words) // the command may be one that assigns
 	case anyNameCommands[name.Text]:
 		u.any = true
@@ -198,7 +212,7 @@ func (f *secretFlow) unfollowedSimple(u *unfollowedNames, c *shell.Simple) {
 		}
 		p := argWords[0].Parts
 		switch {
-		case !args[0].Known && (len(p) == 0 || p[0].Kind != shell.PartLiteral || p[0].Span.Start == p[0].Span.End || f.text[p[0].Span.Start] == '-'):
+		case !args[0].Known && (len(p) == 0 || p[0].Kind != shell.PartLiteral || p[0].Span.Start == p[0].Span.End || f.text[p[0].Span.Start] == '-' || f.holeIn(p[0].Span.Start, p[0].Span.Start+1)):
 			u.any = true // it may be -v
 		case args[0].Known && strings.HasPrefix(args[0].Text, "-v"):
 			u.any = u.any || !args[min(1, len(args)-1)].Known
